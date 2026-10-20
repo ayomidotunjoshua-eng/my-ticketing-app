@@ -2,7 +2,20 @@
 
 ## Build 1
 
+
 ### Prompt 1: Build 1 prompt (docs/build-1.md)
 - **What I asked:** I pasted the Build 1 prompt from docs/build-1.md into Copilot (Agent mode), with README.md and docs/build-1.md attached.
 - **What came back:** 7 files: package.json, errors.js, ids.js, waitlistQueue.js, inventory.js, demo.js and benchmark-lookup.js. npm run demo and npm run benchmark both worked in Command Prompt.
 - **What was wrong (or "nothing"):** Copilot first tried to run the demo in PowerShell, which Windows blocks for npm. It said it was not unsure about any rules, but it guessed three things: waitlists are per event, a waitlist request defaults to 1 ticket, and cancelling only frees seats without offering them to the next person in line.
+
+## Build 2
+
+### Prompt 1: Build 2 prompt (docs/build-2.md)
+- **What I asked:** I gave Claude my Build 1 project files and asked it to start Build 2: a merge sort, search and filter, publish and unpublish, and tests.
+- **What came back:** sorting.js, eventSearch.js, new publish and list functions in inventory.js, three test files, and a test script in package.json. 35 tests pass.
+- **What was wrong (or "nothing"):** Claude first wrote the code for the course's reference project, not my Copilot code from Build 1. It used a different DomainError argument order, a different event shape and different booking status names, so I showed it my real files and it rewrote the code to fit. Its own tests also caught two date bugs: "2026-02-30" was accepted because JavaScript turns it into 2 March, and a missing date (null) became 1 January 1970. Both were fixed.
+
+### Prompt 2: Testing the tests
+- **What I asked:** I changed `<= 0` to `< 0` in the merge step of sorting.js to check the tests really protect the rules.
+- **What came back:** The stability test failed (34 pass, 1 fail), and equal items came out in reverse order.
+- **What was wrong (or "nothing"):** Nothing. I changed it back and all 35 passed. I learned that a tie has to take the left item for a merge sort to be stable.

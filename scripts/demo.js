@@ -10,7 +10,12 @@ import {
 import { DomainError } from '../src/domain/errors.js';
 
 const store = createStore();
-const event = createEvent(store, { name: 'Summer Sounds' });
+const event = createEvent(store, {
+  title: 'Summer Sounds',
+  city: 'Lagos',
+  venue: 'Landmark Centre',
+  startsAt: '2026-12-05T17:00:00Z',
+});
 const tier = addTier(store, event.id, {
   name: 'General admission',
   priceCents: 2500,
@@ -64,6 +69,6 @@ cancelBooking(store, adaBooking.reference);
 const nextInLine = store.waitlistsByEvent.get(event.id).peek();
 console.log(`Ada cancels and frees 2 seats. Next in line: ${nextInLine.attendeeName}.`);
 
-if (finalBooking.status !== 'booked') {
+if (finalBooking.status !== 'pending') {
   throw new DomainError('The final-seat booking should still be active', 'INVALID_STATE');
 }
