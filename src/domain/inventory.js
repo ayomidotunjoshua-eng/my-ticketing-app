@@ -61,11 +61,30 @@ export function createStore() {
 export function createEvent(store, input = {}) {
   requireStore(store);
   requireRecord(input, 'event');
-  const { name } = input;
-  const eventName = requireText(name, 'name');
+  const { title, city, venue = '', startsAt, organizerId } = input;
+  const eventTitle = requireText(title, 'title');
+  const eventCity = requireText(city, 'city');
+  // new Date(null) and new Date(0) are valid dates (1970), so only text or a Date is accepted.
+  if (typeof startsAt !== 'string' && !(startsAt instanceof Date)) {
+    throw new DomainError('startsAt must be a valid date', 'VALIDATION');
+  }
+  const date = new Date(startsAt);
+  if (Number.isNaN(date.getTime())) {
+    throw new DomainError('startsAt must be a valid date', 'VALIDATION');
+  }
+  // JavaScript quietly turns "2026-02-30" into 2 March. Reject dates that do not round-trip.
+  if (typeof startsAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(startsAt)
+      && date.toISOString().slice(0, 10) !== startsAt) {
+    throw new DomainError('startsAt must be a real calendar date', 'VALIDATION');
+  }
   const event = {
     id: newId(),
-    name: eventName,
+    organizerId,
+    title: eventTitle,
+    city: eventCity,
+    venue: String(venue).trim(),
+    startsAt: date.toISOString(),
+    status: 'draft',
     tiers: new Map(),
   };
   store.events.set(event.id, event);
@@ -96,6 +115,56 @@ export function addTier(store, eventId, input = {}) {
   };
   event.tiers.set(tier.id, tier);
   return tier;
+}
+
+export function seatsLeft(tier) {
+  return tier.capacity - tier.sold;
+}
+
+export function publishEvent(store, eventId) {
+  requireStore(store);
+  const event = requireEvent(store, eventId);
+  if (event.status === 'published') {
+    throw new DomainError('Event is already published', 'INVALID_STATE');
+  }
+  if (event.tiers.size === 0) {
+    throw new DomainError('Add at least one ticket tier before publishing', 'INVALID_STATE');
+  }
+  event.status = 'published';
+  return event;
+}
+
+export function unpublishEvent(store, eventId) {
+  requireStore(store);
+  const event = requireEvent(store, eventId);
+  if (event.status !== 'published') {
+    throw new DomainError('Event is not published', 'INVALID_STATE');
+  }
+  event.status = 'draft';
+  return event;
+}
+
+// Returns NEW plain objects, so callers can filter and sort them without touching
+// the store. minPriceCents is null when the event has no tiers.
+export function listEventSummaries(store, { publishedOnly = true } = {}) {
+  requireStore(store);
+  const summaries = [];
+  for (const event of store.events.values()) {
+    if (publishedOnly && event.status !== 'published') continue;
+    const tiers = [...event.tiers.values()];
+    summaries.push({
+      id: event.id,
+      title: event.title,
+      city: event.city,
+      venue: event.venue,
+      startsAt: event.startsAt,
+      status: event.status,
+      tierCount: tiers.length,
+      minPriceCents: tiers.length ? Math.min(...tiers.map((t) => t.priceCents)) : null,
+      seatsLeft: tiers.reduce((sum, t) => sum + seatsLeft(t), 0),
+    });
+  }
+  return summaries;
 }
 
 export function bookTickets(store, input = {}) {
@@ -134,7 +203,7 @@ export function bookTickets(store, input = {}) {
     attendeeName: name,
     quantity,
     totalCents: tier.priceCents * quantity,
-    status: 'booked',
+    status: 'pending',
   };
   if (!Number.isSafeInteger(booking.totalCents)) {
     throw new DomainError('Booking total exceeds the supported money range', 'VALIDATION');
@@ -155,7 +224,7 @@ export function cancelBooking(store, reference) {
   if (booking === undefined) {
     throw new DomainError(`Booking not found: ${bookingReference}`, 'NOT_FOUND');
   }
-  if (booking.status !== 'booked') {
+  if (booking.status !== 'pending') {
     throw new DomainError('Booking has already been cancelled', 'INVALID_STATE');
   }
 
