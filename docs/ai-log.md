@@ -19,3 +19,12 @@
 - **What I asked:** I changed `<= 0` to `< 0` in the merge step of sorting.js to check the tests really protect the rules.
 - **What came back:** The stability test failed (34 pass, 1 fail), and equal items came out in reverse order.
 - **What was wrong (or "nothing"):** Nothing. I changed it back and all 35 passed. I learned that a tie has to take the left item for a merge sort to be stable.
+
+## Build 3
+
+### Prompt 1: Build 3 prompt (docs/build-3.md)
+- **What I asked:** I gave Claude my zip and asked it to start Build 3 on top of MY code (not the course reference): architecture diagrams, the booking state machine, and a server with /health and static files.
+- **What came back:** docs/architecture.md (3 Mermaid diagrams), bookingStateMachine.js, router.js, app.js, config.js, server.js, public/index.html, a start script, and 4 new test files. 86 tests pass.
+-- **What I asked:** I gave Claude my project zip and asked it to start Build 3 on top of my own code, not the course reference: architecture diagrams, the booking state machine, and a server with /health and static files. Later I sent my instructor's Build 3 PDF and asked Claude to compare it with what it had built.
+- **What came back:** docs/architecture.md with three diagrams, bookingStateMachine.js, a router, a node:http server, config, a start script, and new tests. After the PDF comparison Claude made four changes. 87 tests pass.
+- **What was wrong (or "nothing"):** The first version used BAD_JSON for broken JSON, but my instructor's slide says INVALID_JSON, because the build-3 prompt never named the code and Claude guessed. It also called the logic layer "Rules" where the slides say "Domain", left the User entity out of the data model diagram, and had no test that specific routes win over :param routes. I also tested it myself: I removed 'cancelled' from the pending line in the state machine, and exactly 1 of 87 tests failed ("allowed: pending -> cancelled"), so the tests do catch a broken rule.
