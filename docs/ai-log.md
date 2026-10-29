@@ -28,3 +28,10 @@
 -- **What I asked:** I gave Claude my project zip and asked it to start Build 3 on top of my own code, not the course reference: architecture diagrams, the booking state machine, and a server with /health and static files. Later I sent my instructor's Build 3 PDF and asked Claude to compare it with what it had built.
 - **What came back:** docs/architecture.md with three diagrams, bookingStateMachine.js, a router, a node:http server, config, a start script, and new tests. After the PDF comparison Claude made four changes. 87 tests pass.
 - **What was wrong (or "nothing"):** The first version used BAD_JSON for broken JSON, but my instructor's slide says INVALID_JSON, because the build-3 prompt never named the code and Claude guessed. It also called the logic layer "Rules" where the slides say "Domain", left the User entity out of the data model diagram, and had no test that specific routes win over :param routes. I also tested it myself: I removed 'cancelled' from the pending line in the state machine, and exactly 1 of 87 tests failed ("allowed: pending -> cancelled"), so the tests do catch a broken rule.
+
+## Build 4
+
+### Prompt 1: Fix waitlists to be per tier (found while starting Build 4)
+- **What I asked:** I noticed my waitlist was one line for the whole event, but the course design is one line for each ticket type (tier). I asked Claude to change it.
+- **What came back:** joinWaitlist now needs a tierId and keeps one queue for each tier. Claude also updated the demo and the architecture diagram, and added 5 tests. 92 tests pass.
+- **What was wrong (or "nothing"):** The mistake started in Build 1, where Copilot guessed "per event" because the prompt did not say which one. I only noticed it in Build 4, after Build 3 had drawn it as per event in the diagram.

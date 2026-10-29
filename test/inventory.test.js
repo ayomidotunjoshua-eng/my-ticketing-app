@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createStore, createEvent, addTier, publishEvent, unpublishEvent,
-  listEventSummaries, bookTickets, seatsLeft,
+  listEventSummaries, bookTickets, seatsLeft, joinWaitlist,
 } from '../src/domain/inventory.js';
 
 const base = { title: 'Lagos Tech Meetup', city: 'Lagos', venue: 'Yaba Hub', startsAt: '2026-12-05T17:00:00Z', organizerId: 'o1' };
@@ -170,4 +170,54 @@ test('S06: quantity 0, negative, fractional or above 10 is VALIDATION', () => {
   }
   assert.equal(seatsLeft(tier), 50);
   assert.equal(store.bookingsByReference.size, 0);
+});
+
+// ---------- Waitlists: one queue for each tier ----------
+function join(store, event, tier, attendeeName, quantity) {
+  return joinWaitlist(store, { eventId: event.id, tierId: tier.id, attendeeName, quantity });
+}
+
+test('waitlist: joining puts you at the end of that tier\'s line', () => {
+  const { store, event, tier } = eventWithSeats(1);
+  book(store, event, tier, 1);
+  join(store, event, tier, 'Dara', 1);
+  const entry = join(store, event, tier, 'Emeka', 2);
+  assert.equal(entry.tierId, tier.id);
+  assert.equal(entry.quantity, 2);
+  const queue = store.waitlistsByTier.get(tier.id);
+  assert.equal(queue.size, 2);
+  assert.equal(queue.peek().attendeeName, 'Dara');
+});
+
+test('waitlist: each tier has its own line', () => {
+  const { store, event, tier } = eventWithSeats(1);
+  const vip = addTier(store, event.id, { name: 'VIP', priceCents: 900000, capacity: 1 });
+  join(store, event, tier, 'Dara', 1);
+  join(store, event, vip, 'Emeka', 1);
+  assert.equal(store.waitlistsByTier.get(tier.id).size, 1);
+  assert.equal(store.waitlistsByTier.get(vip.id).size, 1);
+  assert.equal(store.waitlistsByTier.get(vip.id).peek().attendeeName, 'Emeka');
+});
+
+test('waitlist: an unknown tier is NOT_FOUND and nothing is saved', () => {
+  const { store, event } = eventWithSeats(1);
+  assert.equal(code(() => joinWaitlist(store, { eventId: event.id, tierId: 'nope', attendeeName: 'Dara' })), 'NOT_FOUND');
+  assert.equal(store.waitlistsByTier.size, 0);
+});
+
+test('waitlist: a missing tierId, bad name or bad quantity is VALIDATION', () => {
+  const { store, event, tier } = eventWithSeats(1);
+  assert.equal(code(() => joinWaitlist(store, { eventId: event.id, attendeeName: 'Dara' })), 'VALIDATION');
+  assert.equal(code(() => join(store, event, tier, '  ', 1)), 'VALIDATION');
+  for (const q of [0, -1, 1.5, 11, '2']) {
+    assert.equal(code(() => join(store, event, tier, 'Dara', q)), 'VALIDATION', `quantity ${q}`);
+  }
+  assert.equal(store.waitlistsByTier.size, 0);
+});
+
+test('waitlist: a tier from a different event is NOT_FOUND', () => {
+  const { store, event } = eventWithSeats(1);
+  const other = createEvent(store, { ...base, title: 'Abuja Jazz Night' });
+  const otherTier = addTier(store, other.id, { name: 'General', priceCents: 500000, capacity: 5 });
+  assert.equal(code(() => join(store, event, otherTier, 'Dara', 1)), 'NOT_FOUND');
 });

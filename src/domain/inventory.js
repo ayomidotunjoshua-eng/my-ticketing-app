@@ -10,7 +10,7 @@ function requireStore(store) {
     typeof store !== 'object' ||
     !(store.events instanceof Map) ||
     !(store.bookingsByReference instanceof Map) ||
-    !(store.waitlistsByEvent instanceof Map)
+    !(store.waitlistsByTier instanceof Map)
   ) {
     throw new DomainError('A valid inventory store is required', 'VALIDATION');
   }
@@ -54,7 +54,7 @@ export function createStore() {
   return {
     events: new Map(),
     bookingsByReference: new Map(),
-    waitlistsByEvent: new Map(),
+    waitlistsByTier: new Map(), // tierId -> Queue (one waitlist for each tier)
   };
 }
 
@@ -248,8 +248,13 @@ export function findBookingByReference(store, reference) {
 export function joinWaitlist(store, input = {}) {
   requireStore(store);
   requireRecord(input, 'waitlist entry');
-  const { eventId, attendeeName, quantity = 1 } = input;
+  const { eventId, tierId, attendeeName, quantity = 1 } = input;
   const event = requireEvent(store, eventId);
+  requireText(tierId, 'tierId');
+  const tier = event.tiers.get(tierId);
+  if (tier === undefined) {
+    throw new DomainError(`Ticket tier not found: ${tierId}`, 'NOT_FOUND');
+  }
   const name = requireText(attendeeName, 'attendeeName');
   requirePositiveInteger(quantity, 'quantity');
   if (quantity > MAX_BOOKING_QUANTITY) {
@@ -258,19 +263,18 @@ export function joinWaitlist(store, input = {}) {
       'VALIDATION',
     );
   }
-  if (event.tiers.size === 0) {
-    throw new DomainError('An event needs a ticket tier before waitlisting', 'INVALID_STATE');
-  }
 
-  let queue = store.waitlistsByEvent.get(event.id);
+  // One queue for each tier: someone waiting for VIP never blocks someone waiting for General.
+  let queue = store.waitlistsByTier.get(tier.id);
   if (queue === undefined) {
     queue = new Queue();
-    store.waitlistsByEvent.set(event.id, queue);
+    store.waitlistsByTier.set(tier.id, queue);
   }
 
   const entry = {
     id: newId(),
     eventId: event.id,
+    tierId: tier.id,
     attendeeName: name,
     quantity,
   };
