@@ -30,7 +30,7 @@ erDiagram
   EVENT ||--o{ TIER : has
   EVENT ||--o{ BOOKING : receives
   TIER ||--o{ BOOKING : "sold from"
-  EVENT ||--o| WAITLIST : has
+  TIER ||--o| WAITLIST : has
   WAITLIST ||--o{ WAITLIST_ENTRY : holds
   USER {
     string id PK
@@ -66,6 +66,7 @@ erDiagram
   WAITLIST_ENTRY {
     string id PK
     string eventId FK
+    string tierId FK
     string attendeeName
     int quantity
   }
@@ -76,7 +77,7 @@ Notes on my version:
 - A tier lives inside its event (`event.tiers` is a Map), not in a store of its own.
 - The USER entity is in the diagram because the plan needs it (a user organizes many events and makes many bookings), but my code has no users yet. A booking has an `attendeeName` and an event has an `organizerId` text. Real users arrive in Build 7.
 - PK is the primary key (identifies a record). FK is a foreign key (points at another record).
-- The waitlist is per EVENT (one queue for each event), not per tier.
+- The waitlist is per TIER (one queue for each tier), so a sold-out VIP tier never blocks someone waiting for General.
 - Bookings are found by `reference` through a Map (O(1)).
 
 ### Four rules that never change

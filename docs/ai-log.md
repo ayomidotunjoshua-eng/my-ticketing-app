@@ -28,3 +28,17 @@
 -- **What I asked:** I gave Claude my project zip and asked it to start Build 3 on top of my own code, not the course reference: architecture diagrams, the booking state machine, and a server with /health and static files. Later I sent my instructor's Build 3 PDF and asked Claude to compare it with what it had built.
 - **What came back:** docs/architecture.md with three diagrams, bookingStateMachine.js, a router, a node:http server, config, a start script, and new tests. After the PDF comparison Claude made four changes. 87 tests pass.
 - **What was wrong (or "nothing"):** The first version used BAD_JSON for broken JSON, but my instructor's slide says INVALID_JSON, because the build-3 prompt never named the code and Claude guessed. It also called the logic layer "Rules" where the slides say "Domain", left the User entity out of the data model diagram, and had no test that specific routes win over :param routes. I also tested it myself: I removed 'cancelled' from the pending line in the state machine, and exactly 1 of 87 tests failed ("allowed: pending -> cancelled"), so the tests do catch a broken rule.
+
+## Build 4
+
+### Prompt 1: Fix waitlists to be per tier (found while starting Build 4)
+- **What I asked:** I noticed my waitlist was one line for the whole event, but the course design is one line for each ticket type (tier). I asked Claude to change it.
+- **What came back:** joinWaitlist now needs a tierId and keeps one queue for each tier. Claude also updated the demo and the architecture diagram, and added 5 tests. 92 tests pass.
+- **What was wrong (or "nothing"):** The mistake started in Build 1, where Copilot guessed "per event" because the prompt did not say which one. I only noticed it in Build 4, after Build 3 had drawn it as per event in the diagram.
+
+## Build 4
+
+### Prompt 2: Build 4 prompt (docs/build-4.md), plus notes about my own code
+- **What I asked:** I gave Claude the Build 4 task from my instructor and told it about my project: my DomainError(message, code), waitlists per tier, Windows PowerShell, 92 passing tests, and a strict scope. I asked it to explain how the new repository works with my existing store in inventory.js, and to ask me about the published check before it wrote any code.
+- **What came back:** A plan where the repository owns the store from createStore() and calls my inventory.js functions, handing out copies. It gave me three choices for the published check (leave it, check it in the booking service, or change bookTickets). I chose to check it in the booking service. It built 7 new files and asked my permission before changing app.js (3 lines) and server.js. After that, 115 tests passed (my 92 plus 23 new API tests).
+- **What was wrong (or "nothing"):** The curl examples in docs/api-examples.md put the JSON straight after -d, and PowerShell broke them (INVALID_JSON, "Could not resolve host"). We changed every example to pipe the JSON into curl.exe with -d "@-". The AI also made some choices the task did not specify: a missing x-user-id header gives 403 FORBIDDEN, the pay call asks for a decline with {"decline":true}, the user id is stored as attendeeName, and the routes live in src/http/apiRoutes.js. The story S07 says INVALID_TRANSITION for paying a cancelled booking, but the slide says INVALID_STATE. I will ask my Cohort Represntative(s) which one is right.

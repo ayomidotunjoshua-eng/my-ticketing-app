@@ -15,6 +15,8 @@ const STATUS_BY_CODE = {
   SOLD_OUT: 409,
   INVALID_STATE: 409,
   INVALID_TRANSITION: 409,
+  PAYMENT_DECLINED: 402,
+  FORBIDDEN: 403,
 };
 
 const MIME_TYPES = {
@@ -116,6 +118,7 @@ export function createApp({ publicDir, router = new Router(), logger = console }
       const body = ['POST', 'PUT', 'PATCH'].includes(req.method) ? await readJsonBody(req) : undefined;
       const result = await found.handler({
         params: found.params,
+        headers: req.headers,
         query: Object.fromEntries(url.searchParams),
         body,
       });

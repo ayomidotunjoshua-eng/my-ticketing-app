@@ -54,10 +54,12 @@ console.log(`Chika books the final seat; the event is sold out.`);
 
 const firstWaitlistEntry = joinWaitlist(store, {
   eventId: event.id,
+  tierId: tier.id,
   attendeeName: 'Dara',
 });
 const secondWaitlistEntry = joinWaitlist(store, {
   eventId: event.id,
+  tierId: tier.id,
   attendeeName: 'Emeka',
 });
 console.log(`${firstWaitlistEntry.attendeeName} and ${secondWaitlistEntry.attendeeName} join the waitlist.`);
@@ -66,7 +68,7 @@ const foundBooking = findBookingByReference(store, adaBooking.reference);
 console.log(`Booking lookup finds ${foundBooking.attendeeName} (${foundBooking.reference}).`);
 
 cancelBooking(store, adaBooking.reference);
-const nextInLine = store.waitlistsByEvent.get(event.id).peek();
+const nextInLine = store.waitlistsByTier.get(tier.id).peek();
 console.log(`Ada cancels and frees 2 seats. Next in line: ${nextInLine.attendeeName}.`);
 
 if (finalBooking.status !== 'pending') {
