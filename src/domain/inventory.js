@@ -1,8 +1,12 @@
 import { DomainError } from './errors.js';
 import { newId, newReference } from './ids.js';
 import { Queue } from './waitlistQueue.js';
-
-const MAX_BOOKING_QUANTITY = 10;
+import {
+  MAX_BOOKING_QUANTITY,
+  requireText,
+  requirePositiveInteger,
+  requireNonNegativeCents,
+} from './rules.js';
 
 function requireStore(store) {
   if (
@@ -19,25 +23,6 @@ function requireStore(store) {
 function requireRecord(value, label) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     throw new DomainError(`${label} must be an object`, 'VALIDATION');
-  }
-}
-
-function requireText(value, label) {
-  if (typeof value !== 'string' || value.trim() === '') {
-    throw new DomainError(`${label} must be a non-empty string`, 'VALIDATION');
-  }
-  return value.trim();
-}
-
-function requirePositiveInteger(value, label) {
-  if (!Number.isSafeInteger(value) || value < 1) {
-    throw new DomainError(`${label} must be a positive whole number`, 'VALIDATION');
-  }
-}
-
-function requireNonNegativeCents(value) {
-  if (!Number.isSafeInteger(value) || value < 0) {
-    throw new DomainError('priceCents must be a non-negative whole number', 'VALIDATION');
   }
 }
 
