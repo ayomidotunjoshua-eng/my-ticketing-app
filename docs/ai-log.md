@@ -54,3 +54,10 @@
   2. node:sqlite runs one step at a time, so on its own 50 requests can never oversell. The demo only shows the problem because I agreed to one small await between "check seats" and "write". It stands in for a network delay.
   3. The CHECK (sold >= 0 AND sold <= capacity) did NOT stop the overselling. The tier's sold column says 1 while the bookings table holds 50 seats. The CHECK is a safety net, not the fix.
   4. Two small rules (requireRecord and the date check) now exist in both inventory.js and rules.js, because I only approved moving four items. I need to decide whether to move them later.
+
+
+
+  ### Prompt 2: Fix the overselling (docs/build-5.md)
+- **What I asked:** I asked Claude to do only Prompt 2: fix the last-ticket problem in the database with one atomic UPDATE, add test/oversell.test.js, and show the demo before and after. I told it not to change anything else without asking me first.
+- **What came back:** createBooking now reserves seats with UPDATE ticket_tiers SET sold = sold + ? WHERE id = ? AND sold + ? <= capacity, and gives SOLD_OUT when no row changes. The new test and the demo both show 1 success and 49 SOLD_OUT. Before the fix it was 50 bookings for 1 seat. All 116 tests pass.
+- **What was wrong (or "nothing"):** The code itself worked first time. The thing to watch is that the test only fails without the fix because I kept the small await gap from Prompt 1. Without the gap, SQLite never oversells and the test would pass even with no fix. I checked this by putting the old code back, and the test failed with expected 1, actual 50. I also have to remember the CHECK on sold was never what stopped the problem.

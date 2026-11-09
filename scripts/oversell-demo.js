@@ -1,7 +1,7 @@
 // Run with: npm run oversell
 // 1 seat is left and 50 people press Buy at the same moment (Promise.all).
-// This is the BUILD 5 "see the problem first" demo. It is SUPPOSED to oversell.
-// Prompt 2 will fix it.
+// Build 5 demo. Before the fix, all 50 people got the seat. With the fix (an atomic
+// UPDATE in src/repositories/sqlite.js), exactly 1 person gets it.
 
 import { openDatabase } from '../src/db/connection.js';
 import { createSqliteRepository } from '../src/repositories/sqlite.js';
@@ -63,7 +63,7 @@ if (seatsInBookings > tier.capacity) {
   console.log(`\nPROBLEM: ${seatsInBookings} seats were sold but only ${tier.capacity} exists.`);
   console.log('The "sold" column was never wrong enough to trip the CHECK, so nothing stopped it.');
 } else {
-  console.log('\nNo overselling this time.');
+  console.log(`\nFixed: exactly ${booked} booking got the seat, and no seat was sold twice.`);
 }
 
 db.close();

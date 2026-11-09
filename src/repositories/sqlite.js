@@ -5,8 +5,8 @@
 // The checks (empty title, quantity 1 to 10, enough seats...) come from src/domain/rules.js,
 // the same ones inventory.js uses.
 //
-// BUILD 5, PROMPT 1: this file has NO protection against overselling on purpose.
-// We want to see the problem first. Prompt 2 fixes it.
+// BUILD 5, PROMPT 2: overselling is stopped in the DATABASE, not in JavaScript.
+// createBooking reserves seats with ONE statement that checks and changes in the same step.
 
 import { DomainError } from '../domain/errors.js';
 import { newId, newReference } from '../domain/ids.js';
@@ -60,7 +60,11 @@ export function createSqliteRepository(db) {
     tiersOfEvent: db.prepare('SELECT * FROM ticket_tiers WHERE event_id = ? ORDER BY rowid'),
     tierOfEvent: db.prepare('SELECT * FROM ticket_tiers WHERE id = ? AND event_id = ?'),
     tierById: db.prepare('SELECT * FROM ticket_tiers WHERE id = ?'),
-    setTierSold: db.prepare('UPDATE ticket_tiers SET sold = ? WHERE id = ?'),
+    // The fix: check the seats AND add the booking in ONE statement. If no row changes,
+    // there were not enough seats left.
+    reserveSeats: db.prepare(
+      'UPDATE ticket_tiers SET sold = sold + ? WHERE id = ? AND sold + ? <= capacity',
+    ),
     releaseSeats: db.prepare('UPDATE ticket_tiers SET sold = sold - ? WHERE id = ?'),
     summaries: db.prepare(
       `SELECT e.id, e.title, e.city, e.venue, e.starts_at, e.status,
@@ -190,13 +194,11 @@ export function createSqliteRepository(db) {
         );
       }
 
-      // Step 1: READ how many seats are sold, and decide.
+      // Step 1: look the tier up, because we need its price. We do NOT decide anything
+      // from the number of sold seats here: that number can be out of date a moment later.
       const tierRow = q.tierOfEvent.get(tierId, event.id);
       if (tierRow === undefined) {
         throw new DomainError(`Ticket tier not found: ${tierId}`, 'NOT_FOUND');
-      }
-      if (tierRow.capacity - tierRow.sold < quantity) {
-        throw new DomainError('Not enough tickets remain in this tier', 'SOLD_OUT');
       }
       const totalCents = tierRow.price_cents * quantity;
       if (!Number.isSafeInteger(totalCents)) {
@@ -206,16 +208,24 @@ export function createSqliteRepository(db) {
       if (q.bookingByReference.get(reference) !== undefined) {
         throw new DomainError('Could not generate a unique booking reference', 'CONFLICT');
       }
-      const newSold = tierRow.sold + quantity;
 
-      // THE GAP (on purpose, for the Build 5 demo).
-      // SQLite on this computer answers instantly, so on its own there is no gap between
-      // "read" and "write" and the problem would never show. A database on another
-      // server has a real gap: the network. This await stands in for it. While we
-      // wait, other requests run Step 1 and still see the OLD number of sold seats.
+      // THE GAP (kept on purpose).
+      // SQLite on this computer answers instantly. A database on another server has a
+      // real gap: the network. This await stands in for it, so other requests run while we
+      // wait. With the fix below the gap is harmless. It is also what makes the
+      // overselling test FAIL if the fix is ever removed.
       await waitForOtherWork();
 
-      // Step 2: WRITE. The number was worked out BEFORE the gap, so it can be out of date.
+      // Step 2: RESERVE the seats with one atomic statement. The database checks
+      // "enough seats left?" and adds the seats in the same step, so two requests can
+      // never both take the last seat. No row changed means we lost: SOLD_OUT.
+      const { changes } = q.reserveSeats.run(quantity, tierRow.id, quantity);
+      if (changes === 0) {
+        throw new DomainError('Not enough tickets remain in this tier', 'SOLD_OUT');
+      }
+
+      // Step 3: save the booking. If that fails, give the seats back,
+      // so a failed booking changes nothing.
       const booking = {
         id: newId(),
         reference,
@@ -226,11 +236,15 @@ export function createSqliteRepository(db) {
         totalCents,
         status: 'pending',
       };
-      q.insertBooking.run(
-        booking.id, booking.reference, booking.eventId, booking.tierId,
-        booking.attendeeName, booking.quantity, booking.totalCents, booking.status,
-      );
-      q.setTierSold.run(newSold, tierRow.id);
+      try {
+        q.insertBooking.run(
+          booking.id, booking.reference, booking.eventId, booking.tierId,
+          booking.attendeeName, booking.quantity, booking.totalCents, booking.status,
+        );
+      } catch (error) {
+        q.releaseSeats.run(quantity, tierRow.id);
+        throw error;
+      }
       return booking;
     },
 
