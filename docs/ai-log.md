@@ -42,3 +42,22 @@
 - **What I asked:** I gave Claude the Build 4 task from my instructor and told it about my project: my DomainError(message, code), waitlists per tier, Windows PowerShell, 92 passing tests, and a strict scope. I asked it to explain how the new repository works with my existing store in inventory.js, and to ask me about the published check before it wrote any code.
 - **What came back:** A plan where the repository owns the store from createStore() and calls my inventory.js functions, handing out copies. It gave me three choices for the published check (leave it, check it in the booking service, or change bookTickets). I chose to check it in the booking service. It built 7 new files and asked my permission before changing app.js (3 lines) and server.js. After that, 115 tests passed (my 92 plus 23 new API tests).
 - **What was wrong (or "nothing"):** The curl examples in docs/api-examples.md put the JSON straight after -d, and PowerShell broke them (INVALID_JSON, "Could not resolve host"). We changed every example to pipe the JSON into curl.exe with -d "@-". The AI also made some choices the task did not specify: a missing x-user-id header gives 403 FORBIDDEN, the pay call asks for a decline with {"decline":true}, the user id is stored as attendeeName, and the routes live in src/http/apiRoutes.js. The story S07 says INVALID_TRANSITION for paying a cancelled booking, but the slide says INVALID_STATE. I will ask my Cohort Represntative(s) which one is right.
+
+
+## Build 5
+
+### Prompt 1: Move to SQLite and reproduce the problem (docs/build-5.md)
+- **What I asked:** I gave Claude my own code and the Build 5 Prompt 1 task. I said to build on my code, not the course reference, to stay inside Prompt 1 only, and to discuss four decisions with me before writing any code.
+- **What came back:** Claude moved the booking checks into src/domain/rules.js, and added src/db/schema.sql, src/db/connection.js, src/repositories/sqlite.js, scripts/seed.js and scripts/oversell-demo.js, a .gitignore, and small changes to inventory.js, server.js and package.json. All 115 tests still passed. The oversell demo booked 50 people into 1 seat.
+- **What was wrong (or "nothing"):** 
+  1. The course prompt assumes the course's reference code (a users table with ids, a different DomainError). My code is different, so I had to tell Claude to build on mine.
+  2. node:sqlite runs one step at a time, so on its own 50 requests can never oversell. The demo only shows the problem because I agreed to one small await between "check seats" and "write". It stands in for a network delay.
+  3. The CHECK (sold >= 0 AND sold <= capacity) did NOT stop the overselling. The tier's sold column says 1 while the bookings table holds 50 seats. The CHECK is a safety net, not the fix.
+  4. Two small rules (requireRecord and the date check) now exist in both inventory.js and rules.js, because I only approved moving four items. I need to decide whether to move them later.
+
+
+
+  ### Prompt 2: Fix the overselling (docs/build-5.md)
+- **What I asked:** I asked Claude to do only Prompt 2: fix the last-ticket problem in the database with one atomic UPDATE, add test/oversell.test.js, and show the demo before and after. I told it not to change anything else without asking me first.
+- **What came back:** createBooking now reserves seats with UPDATE ticket_tiers SET sold = sold + ? WHERE id = ? AND sold + ? <= capacity, and gives SOLD_OUT when no row changes. The new test and the demo both show 1 success and 49 SOLD_OUT. Before the fix it was 50 bookings for 1 seat. All 116 tests pass.
+- **What was wrong (or "nothing"):** The code itself worked first time. The thing to watch is that the test only fails without the fix because I kept the small await gap from Prompt 1. Without the gap, SQLite never oversells and the test would pass even with no fix. I checked this by putting the old code back, and the test failed with expected 1, actual 50. I also have to remember the CHECK on sold was never what stopped the problem.
