@@ -4,10 +4,38 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Event Ticketing</title>
+  <link rel="stylesheet" href="/css/styles.css">
 </head>
 <body>
-  <h1>Event Ticketing</h1>
-  <p>The server is running. The real pages arrive in Build 6.</p>
-  <p><a href="/health">Check /health</a></p>
+  <header><a href="/" class="brand">Event Ticketing</a></header>
+  <main>
+    <h1>Find an event</h1>
+    <form id="search-form">
+      <div class="field">
+        <label for="q">Search</label>
+        <input id="q" name="q" type="search" placeholder="Title or venue">
+      </div>
+      <div class="field">
+        <label for="city">City</label>
+        <select id="city" name="city"><option value="">All cities</option></select>
+      </div>
+      <div class="field">
+        <label for="maxPrice">Maximum price (₦)</label>
+        <input id="maxPrice" name="maxPrice" type="number" min="0" step="1">
+      </div>
+      <div class="field">
+        <label for="sort">Sort by</label>
+        <select id="sort" name="sort">
+          <option value="date">Date (earliest first)</option>
+          <option value="price">Price (cheapest first)</option>
+          <option value="availability">Most seats left</option>
+        </select>
+      </div>
+      <button type="submit">Search</button>
+    </form>
+    <p id="status" role="status"></p>
+    <ul id="results" class="cards"></ul>
+  </main>
+  <script type="module" src="/js/pages/home.js"></script>
 </body>
 </html>

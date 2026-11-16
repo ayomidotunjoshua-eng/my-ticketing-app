@@ -61,3 +61,16 @@
 - **What I asked:** I asked Claude to do only Prompt 2: fix the last-ticket problem in the database with one atomic UPDATE, add test/oversell.test.js, and show the demo before and after. I told it not to change anything else without asking me first.
 - **What came back:** createBooking now reserves seats with UPDATE ticket_tiers SET sold = sold + ? WHERE id = ? AND sold + ? <= capacity, and gives SOLD_OUT when no row changes. The new test and the demo both show 1 success and 49 SOLD_OUT. Before the fix it was 50 bookings for 1 seat. All 116 tests pass.
 - **What was wrong (or "nothing"):** The code itself worked first time. The thing to watch is that the test only fails without the fix because I kept the small await gap from Prompt 1. Without the gap, SQLite never oversells and the test would pass even with no fix. I checked this by putting the old code back, and the test failed with expected 1, actual 50. I also have to remember the CHECK on sold was never what stopped the problem.
+
+
+## Build 6
+
+### Prompt 1: Build 6 prompt (docs/build-6.md)
+- **What I asked:** I asked Claude to build the website on mock data: index.html, event.html, ui.js, mockData.js, api.js, home.js, event.js and styles.css. I told it to build on my own code, to stay inside the Build 6 scope, not to touch src/, test/ or scripts/, and to keep my 116 tests passing.
+- **What came back:** 8 files, all in public/. The mock api.js has the same shapes and error codes as my real API. Pages never call fetch. The mock card 4000 0000 0000 0002 is always declined. Checkout has a 10 minute countdown. Claude also tested the mock API and price format in Node, and my 116 tests still pass.
+- **What was wrong (or "nothing"):** Nothing broke when I tested it in the browser: search, filter, sold-out marks, decline and retry, and pay all worked. But I found three problems in the project and its docs:
+  1. docs/api-examples.md does not list the fields of a search result or a booking. Claude had to read my src/ code to find them.
+  2. My real API has no "get one event" route (GET /api/events/:id), so the mock getEvent copies the shape of the publish answer. Build 7 will need a real route.
+  3. The mock search is a small copy of my search rules, because the browser cannot import src/domain. It will go away when api.js uses fetch in Build 7.
+  I also noticed that one line in Claude's browser checklist gave a wrong number (it said "1 to 60" tickets, but the real limit shown is 10)
+  
