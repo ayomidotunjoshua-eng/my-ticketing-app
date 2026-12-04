@@ -16,6 +16,8 @@ function readPort(value) {
 export function loadConfig(env = process.env) {
   return {
     port: readPort(env.PORT),
+    // No default on purpose: server.js refuses to start without it.
+    tokenSecret: env.TOKEN_SECRET,
     publicDir: path.join(projectRoot, 'public'),
   };
 }

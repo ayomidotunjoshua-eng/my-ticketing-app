@@ -35,11 +35,15 @@ function bookingFromRow(row) {
     reference: row.reference,
     eventId: row.event_id,
     tierId: row.tier_id,
-    attendeeName: row.attendee_name,
+    userId: row.user_id,
     quantity: row.quantity,
     totalCents: row.total_cents,
     status: row.status,
   };
+}
+
+function userFromRow(row) {
+  return { id: row.id, email: row.email, passwordHash: row.password_hash, role: row.role };
 }
 
 // Waits for one turn of the event loop, so other requests can run in the gap.
@@ -78,11 +82,18 @@ export function createSqliteRepository(db) {
         ORDER BY e.rowid`,
     ),
     insertBooking: db.prepare(
-      `INSERT INTO bookings (id, reference, event_id, tier_id, attendee_name, quantity, total_cents, status)
+      `INSERT INTO bookings (id, reference, event_id, tier_id, user_id, quantity, total_cents, status)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     ),
     bookingByReference: db.prepare('SELECT * FROM bookings WHERE reference = ?'),
+    bookingsOfUser: db.prepare('SELECT * FROM bookings WHERE user_id = ? ORDER BY rowid'),
+    eventsOfOrganizer: db.prepare('SELECT * FROM events WHERE organizer_id = ? ORDER BY rowid'),
     setBookingStatus: db.prepare('UPDATE bookings SET status = ? WHERE reference = ?'),
+    insertUser: db.prepare(
+      'INSERT INTO users (id, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)',
+    ),
+    userByEmail: db.prepare('SELECT * FROM users WHERE email = ?'),
+    userById: db.prepare('SELECT * FROM users WHERE id = ?'),
   };
 
   function requireEventRow(eventId) {
@@ -117,6 +128,32 @@ export function createSqliteRepository(db) {
   }
 
   return {
+    // Users (Build 7). The repository only saves; the rules live in authService.
+    async createUser({ email, passwordHash, role }) {
+      const id = newId();
+      try {
+        q.insertUser.run(id, email, passwordHash, role, new Date().toISOString());
+      } catch (error) {
+        if (String(error.message).includes('UNIQUE')) {
+          throw new DomainError('That email is already registered', 'EMAIL_TAKEN');
+        }
+        throw error;
+      }
+      return userFromRow(q.userById.get(id));
+    },
+
+    // Returns null when there is no such user.
+    async findUserByEmail(email) {
+      const row = q.userByEmail.get(email);
+      return row === undefined ? null : userFromRow(row);
+    },
+
+    async findUserById(id) {
+      if (typeof id !== 'string') return null;
+      const row = q.userById.get(id);
+      return row === undefined ? null : userFromRow(row);
+    },
+
     async createEvent(input = {}) {
       requireRecord(input, 'event');
       const { title, city, venue = '', startsAt, organizerId } = input;
@@ -182,10 +219,10 @@ export function createSqliteRepository(db) {
 
     async createBooking(input = {}) {
       requireRecord(input, 'booking');
-      const { eventId, tierId, attendeeName, quantity } = input;
+      const { eventId, tierId, userId, quantity } = input;
       const event = requireEventRow(eventId);
       requireText(tierId, 'tierId');
-      const name = requireText(attendeeName, 'attendeeName');
+      const ownerId = requireText(userId, 'userId');
       requirePositiveInteger(quantity, 'quantity');
       if (quantity > MAX_BOOKING_QUANTITY) {
         throw new DomainError(
@@ -231,7 +268,7 @@ export function createSqliteRepository(db) {
         reference,
         eventId: event.id,
         tierId: tierRow.id,
-        attendeeName: name,
+        userId: ownerId,
         quantity,
         totalCents,
         status: 'pending',
@@ -239,13 +276,21 @@ export function createSqliteRepository(db) {
       try {
         q.insertBooking.run(
           booking.id, booking.reference, booking.eventId, booking.tierId,
-          booking.attendeeName, booking.quantity, booking.totalCents, booking.status,
+          booking.userId, booking.quantity, booking.totalCents, booking.status,
         );
       } catch (error) {
         q.releaseSeats.run(quantity, tierRow.id);
         throw error;
       }
       return booking;
+    },
+
+    async findBookingsByUser(userId) {
+      return q.bookingsOfUser.all(String(userId)).map(bookingFromRow);
+    },
+
+    async listEventsByOrganizer(organizerId) {
+      return q.eventsOfOrganizer.all(String(organizerId)).map(buildEvent);
     },
 
     // Returns null when there is no such booking.

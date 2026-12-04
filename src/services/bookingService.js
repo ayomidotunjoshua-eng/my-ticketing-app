@@ -17,16 +17,28 @@ function requireText(value, label) {
 }
 
 export function createBookingService({ repos, gateway }) {
-  // "Exists and is yours". Someone else's booking looks exactly like a missing one.
+  // Missing booking: NOT_FOUND. Someone else's booking: FORBIDDEN (S13).
   async function findOwnBooking(userId, reference) {
     const booking = await repos.findBooking(reference);
-    if (booking === null || booking.attendeeName !== userId) {
+    if (booking === null) {
       throw new DomainError('Booking not found', 'NOT_FOUND');
+    }
+    if (booking.userId !== userId) {
+      throw new DomainError('This booking belongs to someone else', 'FORBIDDEN');
     }
     return booking;
   }
 
   return {
+    // Only the caller's own bookings.
+    async listMine(userId) {
+      return repos.findBookingsByUser(userId);
+    },
+
+    async getMine(userId, reference) {
+      return findOwnBooking(userId, reference);
+    },
+
     async book(userId, body) {
       const { eventId, tierId, quantity } = asRecord(body);
       requireText(eventId, 'eventId');
@@ -40,8 +52,8 @@ export function createBookingService({ repos, gateway }) {
       if (event.status !== 'published') {
         throw new DomainError('This event is not published, so it cannot be booked', 'INVALID_STATE');
       }
-      // Until Build 7 the caller's name (x-user-id) is stored as the attendeeName.
-      return repos.createBooking({ eventId, tierId, attendeeName: userId, quantity });
+      // userId comes from the verified token, never from the request body.
+      return repos.createBooking({ eventId, tierId, userId, quantity });
     },
 
     async pay(userId, reference, body) {

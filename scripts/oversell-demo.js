@@ -23,12 +23,12 @@ const event = await eventService.createEvent('organizer-1', {
   venue: 'Yaba Hub',
   startsAt: '2026-12-05T17:00:00Z',
 });
-const tier = await eventService.addTier(event.id, {
+const tier = await eventService.addTier('organizer-1', event.id, {
   name: 'General',
   priceCents: 500_000,
   capacity: 1,
 });
-await eventService.publishEvent(event.id);
+await eventService.publishEvent('organizer-1', event.id);
 
 console.log(`"${event.title}" has ${tier.capacity} seat left.`);
 console.log(`${BUYERS} people press Buy at the same moment...\n`);
