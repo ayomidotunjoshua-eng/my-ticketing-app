@@ -1,8 +1,7 @@
-// The ONLY file the pages use to get data. Right now it answers from mockData.js.
-// The answers have the same shape as the real API (docs/api-examples.md), and a
-// failure is an ApiError with the same `code` the real API sends.
-// In Build 7 only THIS file changes: it will call fetch instead.
-import { MOCK_EVENTS } from './mockData.js';
+// The ONLY file the pages use to talk to the server. It calls the real API with fetch.
+// A failure is always an ApiError with the same `code` the server sends,
+// so pages can show a message without knowing about HTTP.
+import { session } from './session.js';
 
 export class ApiError extends Error {
   constructor(code, message, status) {
@@ -13,103 +12,78 @@ export class ApiError extends Error {
   }
 }
 
-const MAX_TICKETS = 10;
-const SORTS = ['date', 'price', 'availability'];
-const REFERENCE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-
-const events = structuredClone(MOCK_EVENTS);
-const bookings = new Map();
-const pause = (ms = 120) => new Promise((resolve) => setTimeout(resolve, ms));
-const seatsOf = (tier) => tier.capacity - tier.sold;
-const text = (value) => String(value ?? '').toLowerCase();
-
-function describeEvent(event) {
-  return { ...structuredClone(event), tiers: event.tiers.map((t) => ({ ...t, seatsLeft: seatsOf(t) })) };
+// Sends the visitor to the login page and remembers the page to come back to.
+function sendToLogin() {
+  if (typeof location === 'undefined' || location.pathname === '/login.html') return;
+  location.assign(`/login.html?next=${encodeURIComponent(location.pathname + location.search)}`);
 }
 
-// What search returns: a short summary with no tier list.
-function summarize(event) {
-  const prices = event.tiers.map((t) => t.priceCents);
-  return {
-    id: event.id, title: event.title, city: event.city, venue: event.venue,
-    startsAt: event.startsAt, status: event.status,
-    tierCount: event.tiers.length,
-    minPriceCents: prices.length ? Math.min(...prices) : null,
-    seatsLeft: event.tiers.reduce((sum, t) => sum + seatsOf(t), 0),
-  };
+// One place that sends a request and turns every failure into an ApiError.
+// auth: 'none' = never send the token, 'optional' = send it if we have one, 'required' = send it.
+async function request(method, path, { body, auth = 'required' } = {}) {
+  const headers = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (auth !== 'none') Object.assign(headers, session.authHeader());
+
+  let res;
+  try {
+    res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new ApiError('NETWORK', 'Could not reach the server. Check your connection and try again.', 0);
+  }
+
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    // an answer that is not JSON is handled below
+  }
+
+  if (!res.ok) {
+    const error = new ApiError(data?.error?.code ?? 'INTERNAL', data?.error?.message ?? 'Something went wrong', res.status);
+    if (error.code === 'UNAUTHENTICATED') {
+      session.clear(); // the saved token is no longer good
+      if (auth === 'optional') return request(method, path, { body, auth: 'none' }); // public page: try again as a visitor
+      sendToLogin(); // a protected action needs a login: go there, and come back afterwards
+    }
+    throw error;
+  }
+  return data;
 }
 
-const byText = (a, b) => (text(a) < text(b) ? -1 : text(a) > text(b) ? 1 : 0);
-const tieBreak = (a, b) => byText(a.title, b.title) || byText(a.id, b.id);
-const COMPARATORS = {
-  date: (a, b) => new Date(a.startsAt) - new Date(b.startsAt) || tieBreak(a, b),
-  price: (a, b) => (a.minPriceCents ?? Infinity) - (b.minPriceCents ?? Infinity) || tieBreak(a, b),
-  availability: (a, b) => b.seatsLeft - a.seatsLeft || tieBreak(a, b),
-};
+// ---- accounts
+async function startSession(path, body) {
+  const result = await request('POST', path, { body, auth: 'none' });
+  session.save(result);
+  return result.user;
+}
+export const signup = ({ email, password, role }) => startSession('/api/auth/signup', { email, password, role });
+export const login = ({ email, password }) => startSession('/api/auth/login', { email, password });
+export const logout = () => session.clear();
+export const getMe = async () => (await request('GET', '/api/auth/me')).user;
 
+// ---- events (public)
 // query: { q, city, maxPriceCents, sort }  ->  { events: [summary, ...] }
-export async function listEvents(query = {}) {
-  await pause();
-  const { q, city, maxPriceCents, sort = 'date' } = query;
-  if (maxPriceCents !== undefined && (!Number.isInteger(maxPriceCents) || maxPriceCents < 0)) {
-    throw new ApiError('VALIDATION', 'maxPriceCents must be a whole number of at least 0', 400);
+export function listEvents(query = {}) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
   }
-  if (!SORTS.includes(sort)) throw new ApiError('VALIDATION', `sort must be one of: ${SORTS.join(', ')}`, 400);
-
-  const needle = text(q).trim();
-  const wantedCity = text(city).trim();
-  const found = events
-    .filter((e) => e.status === 'published')
-    .map(summarize)
-    .filter((e) => !needle || `${e.title}\n${e.venue}`.toLowerCase().includes(needle))
-    .filter((e) => !wantedCity || text(e.city) === wantedCity)
-    .filter((e) => maxPriceCents === undefined || (e.minPriceCents !== null && e.minPriceCents <= maxPriceCents))
-    .sort(COMPARATORS[sort]);
-  return { events: found };
+  const text = params.toString();
+  return request('GET', `/api/events${text ? `?${text}` : ''}`, { auth: 'none' });
 }
 
-// -> one event with its tiers (the same shape as the real "publish" answer)
-export async function getEvent(eventId) {
-  await pause();
-  const event = events.find((e) => e.id === eventId && e.status === 'published');
-  if (!event) throw new ApiError('NOT_FOUND', `Event not found: ${eventId}`, 404);
-  return describeEvent(event);
-}
+// One event with its tiers. An organizer can also open their own draft.
+export const getEvent = (eventId) => request('GET', `/api/events/${encodeURIComponent(eventId)}`, { auth: 'optional' });
 
-// { eventId, tierId, quantity } -> a pending booking
-export async function createBooking({ eventId, tierId, quantity } = {}) {
-  await pause();
-  const event = events.find((e) => e.id === eventId);
-  if (!event) throw new ApiError('NOT_FOUND', `Event not found: ${eventId}`, 404);
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_TICKETS) {
-    throw new ApiError('VALIDATION', `quantity must be a whole number from 1 to ${MAX_TICKETS}`, 400);
-  }
-  const tier = event.tiers.find((t) => t.id === tierId);
-  if (!tier) throw new ApiError('NOT_FOUND', `Ticket tier not found: ${tierId}`, 404);
-  if (seatsOf(tier) < quantity) throw new ApiError('SOLD_OUT', 'Not enough tickets remain in this tier', 409);
+// ---- bookings (attendee)
+export const createBooking = ({ eventId, tierId, quantity }) => request('POST', '/api/bookings', { body: { eventId, tierId, quantity } });
+export const pay = (reference, { decline = false } = {}) => request('POST', `/api/bookings/${encodeURIComponent(reference)}/pay`, { body: { decline } });
+export const cancelBooking = (reference) => request('POST', `/api/bookings/${encodeURIComponent(reference)}/cancel`);
+export const listMyBookings = async () => (await request('GET', '/api/bookings')).bookings;
 
-  tier.sold += quantity;
-  let reference = '';
-  do {
-    reference = Array.from({ length: 8 }, () => REFERENCE_LETTERS[Math.floor(Math.random() * REFERENCE_LETTERS.length)]).join('');
-  } while (bookings.has(reference));
-  const booking = {
-    id: crypto.randomUUID(), reference, eventId, tierId, attendeeName: 'web-user',
-    quantity, totalCents: tier.priceCents * quantity, status: 'pending',
-  };
-  bookings.set(reference, booking);
-  return { ...booking };
-}
-
-// pay(reference, { decline: true }) -> PAYMENT_DECLINED, booking stays pending
-export async function pay(reference, { decline = false } = {}) {
-  await pause(300);
-  const booking = bookings.get(reference);
-  if (!booking) throw new ApiError('NOT_FOUND', 'Booking not found', 404);
-  if (booking.status !== 'pending') {
-    throw new ApiError('INVALID_TRANSITION', `A ${booking.status} booking cannot be paid`, 409);
-  }
-  if (decline) throw new ApiError('PAYMENT_DECLINED', 'The card was declined', 402);
-  booking.status = 'paid';
-  return { ...booking };
-}
+// ---- events (organizer)
+export const listMyEvents = async () => (await request('GET', '/api/my/events')).events;
+export const createEvent = ({ title, city, venue, startsAt }) => request('POST', '/api/events', { body: { title, city, venue, startsAt } });
+export const addTier = (eventId, { name, priceCents, capacity }) => request('POST', `/api/events/${encodeURIComponent(eventId)}/tiers`, { body: { name, priceCents, capacity } });
+export const publishEvent = (eventId) => request('POST', `/api/events/${encodeURIComponent(eventId)}/publish`);
