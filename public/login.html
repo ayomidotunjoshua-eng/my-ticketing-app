@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Log in · Event Ticketing</title>
   <link rel="stylesheet" href="/css/styles.css">
+  <style>.show-password { flex-basis: 100%; font-weight: 400; font-size: 0.9rem; }</style>
 </head>
 <body>
   <header><a href="/" class="brand">Event Ticketing</a></header>
@@ -30,6 +31,7 @@
           <input id="login-password" name="password" type="password" autocomplete="current-password" required>
         </div>
         <button type="submit">Log in</button>
+        <label class="show-password"><input type="checkbox" data-target="login-password"> Show password</label>
       </form>
 
       <h2>Create an account</h2>
@@ -51,6 +53,7 @@
           </select>
         </div>
         <button type="submit">Sign up</button>
+        <label class="show-password"><input type="checkbox" data-target="signup-password"> Show password</label>
       </form>
     </div>
   </main>

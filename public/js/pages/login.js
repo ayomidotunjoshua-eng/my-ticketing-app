@@ -45,6 +45,13 @@ function handle(form, action) {
   });
 }
 
+// "Show password" boxes: switch a password box between dots and readable text.
+for (const box of document.querySelectorAll('input[data-target]')) {
+  box.addEventListener('change', () => {
+    document.querySelector(`#${box.dataset.target}`).type = box.checked ? 'text' : 'password';
+  });
+}
+
 handle(document.querySelector('#login-form'), login);
 handle(document.querySelector('#signup-form'), signup);
 
