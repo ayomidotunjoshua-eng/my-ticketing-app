@@ -62,7 +62,6 @@
 - **What came back:** createBooking now reserves seats with UPDATE ticket_tiers SET sold = sold + ? WHERE id = ? AND sold + ? <= capacity, and gives SOLD_OUT when no row changes. The new test and the demo both show 1 success and 49 SOLD_OUT. Before the fix it was 50 bookings for 1 seat. All 116 tests pass.
 - **What was wrong (or "nothing"):** The code itself worked first time. The thing to watch is that the test only fails without the fix because I kept the small await gap from Prompt 1. Without the gap, SQLite never oversells and the test would pass even with no fix. I checked this by putting the old code back, and the test failed with expected 1, actual 50. I also have to remember the CHECK on sold was never what stopped the problem.
 
-
 ## Build 6
 
 ### Prompt 1: Build 6 prompt (docs/build-6.md)
@@ -73,4 +72,16 @@
   2. My real API has no "get one event" route (GET /api/events/:id), so the mock getEvent copies the shape of the publish answer. Build 7 will need a real route.
   3. The mock search is a small copy of my search rules, because the browser cannot import src/domain. It will go away when api.js uses fetch in Build 7.
   I also noticed that one line in Claude's browser checklist gave a wrong number (it said "1 to 60" tickets, but the real limit shown is 10)
-  
+
+## Build 7
+
+### Prompt 1: Build 7 prompt (docs/build-7.md), done one step at a time
+- **What I asked:** I asked the AI to help me build login, signup, roles and ownership checks, and to connect the website to the real API. I made five decisions first: bookings store userId, the list of missing routes, the error code for someone else's booking, where the token secret lives, and how to test the pages.
+- **What came back:** password.js (scrypt), token.js (HS256 with expiry), authService, guards, ownership checks, login, organizer and tickets pages, a menu, and 15 new tests (131 pass).
+- **What was wrong (or "nothing"):**
+  - build-7.md contradicts itself. The S13 criteria say FORBIDDEN, but the prompt says NOT_FOUND. I followed the criteria and asked my instructor.
+  - The AI's first draft of the in-memory repository used the wrong field name for bookings. A test caught it as a 500 error, and it was fixed.
+  - Changing the schema meant my old database no longer worked, so I had to delete data/ticketing.db.
+  - Old tests used the x-user-id header and expected 404 for someone else's booking. I updated them to use tokens and FORBIDDEN.
+  - The AI assumed a logged-out visitor pressing Book was already sent to the login page. In the browser it only showed "Login required". It was fixed in api.js.
+  - Signup lets anyone pick the organizer or staff role. This is what the course prompt asks for, but a real product would not allow it.

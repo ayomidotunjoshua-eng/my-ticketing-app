@@ -1,49 +1,71 @@
-// The waiters. Each route does three things: read the input, call ONE service function,
-// return the result. No business rules live here.
+// The waiters. Each route does four things: find out who is asking, read the input,
+// call ONE service function, return the result. No business rules live here.
 
-import { DomainError } from '../domain/errors.js';
+import { createGuards } from './guards.js';
 
-// Until Build 7 there is no login. The caller says who they are with an x-user-id header.
-function requireUserId(headers) {
-  const value = headers['x-user-id'];
-  if (typeof value !== 'string' || value.trim() === '') {
-    throw new DomainError('The x-user-id header is required', 'FORBIDDEN');
-  }
-  return value.trim();
-}
+export function registerApiRoutes(router, { eventService, bookingService, authService }) {
+  const { requireUser, requireRole } = createGuards({ authService });
 
-export function registerApiRoutes(router, { eventService, bookingService }) {
+  // ---- accounts
+  router.post('/api/auth/signup', async ({ body }) => ({ status: 201, body: await authService.signup(body) }));
+  router.post('/api/auth/login', async ({ body }) => ({ status: 200, body: await authService.login(body) }));
+  router.get('/api/auth/me', async ({ headers }) => ({ status: 200, body: { user: await requireUser(headers) } }));
+
+  // ---- events
   router.post('/api/events', async ({ headers, body }) => {
-    const userId = requireUserId(headers);
-    return { status: 201, body: await eventService.createEvent(userId, body) };
+    const user = requireRole(await requireUser(headers), 'organizer');
+    return { status: 201, body: await eventService.createEvent(user.id, body) };
   });
 
   router.post('/api/events/:id/tiers', async ({ headers, params, body }) => {
-    requireUserId(headers);
-    return { status: 201, body: await eventService.addTier(params.id, body) };
+    const user = requireRole(await requireUser(headers), 'organizer');
+    return { status: 201, body: await eventService.addTier(user.id, params.id, body) };
   });
 
   router.post('/api/events/:id/publish', async ({ headers, params }) => {
-    requireUserId(headers);
-    return { status: 200, body: await eventService.publishEvent(params.id) };
+    const user = requireRole(await requireUser(headers), 'organizer');
+    return { status: 200, body: await eventService.publishEvent(user.id, params.id) };
   });
 
   router.get('/api/events', async ({ query }) => {
     return { status: 200, body: { events: await eventService.searchEvents(query) } };
   });
 
+  // The organizer's own events, drafts included.
+  router.get('/api/my/events', async ({ headers }) => {
+    const user = requireRole(await requireUser(headers), 'organizer');
+    return { status: 200, body: { events: await eventService.listMine(user.id) } };
+  });
+
+  // One event. Public for published events; a draft is only for its organizer.
+  router.get('/api/events/:id', async ({ headers, params }) => {
+    const user = headers.authorization ? await requireUser(headers) : null;
+    return { status: 200, body: await eventService.getEvent(user?.id ?? null, params.id) };
+  });
+
+  // ---- bookings
+  router.get('/api/bookings', async ({ headers }) => {
+    const user = await requireUser(headers);
+    return { status: 200, body: { bookings: await bookingService.listMine(user.id) } };
+  });
+
+  router.get('/api/bookings/:reference', async ({ headers, params }) => {
+    const user = await requireUser(headers);
+    return { status: 200, body: await bookingService.getMine(user.id, params.reference) };
+  });
+
   router.post('/api/bookings', async ({ headers, body }) => {
-    const userId = requireUserId(headers);
-    return { status: 201, body: await bookingService.book(userId, body) };
+    const user = await requireUser(headers);
+    return { status: 201, body: await bookingService.book(user.id, body) };
   });
 
   router.post('/api/bookings/:reference/pay', async ({ headers, params, body }) => {
-    const userId = requireUserId(headers);
-    return { status: 200, body: await bookingService.pay(userId, params.reference, body) };
+    const user = await requireUser(headers);
+    return { status: 200, body: await bookingService.pay(user.id, params.reference, body) };
   });
 
   router.post('/api/bookings/:reference/cancel', async ({ headers, params }) => {
-    const userId = requireUserId(headers);
-    return { status: 200, body: await bookingService.cancel(userId, params.reference) };
+    const user = await requireUser(headers);
+    return { status: 200, body: await bookingService.cancel(user.id, params.reference) };
   });
 }

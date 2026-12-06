@@ -23,8 +23,8 @@ test('S08: 50 people book the last seat at the same moment, and exactly 1 gets i
       venue: 'Yaba Hub',
       startsAt: '2026-12-05T17:00:00Z',
     });
-    const tier = await eventService.addTier(event.id, { name: 'General', priceCents: 500_000, capacity: 1 });
-    await eventService.publishEvent(event.id);
+    const tier = await eventService.addTier('organizer-1', event.id, { name: 'General', priceCents: 500_000, capacity: 1 });
+    await eventService.publishEvent('organizer-1', event.id);
 
     const outcomes = await Promise.all(
       Array.from({ length: BUYERS }, (_, i) =>

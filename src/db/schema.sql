@@ -1,12 +1,13 @@
 -- The database tables. Safe to run many times: every table is created only if it is missing.
 -- Money is always whole cents (INTEGER). Times are UTC text (ISO strings).
 
--- Not connected to anything yet. Real users and logins arrive in Build 7.
--- Until then bookings keep attendee_name and events keep organizer_id as plain text.
+-- Build 7: real users. The password is never stored, only its scrypt hash.
 CREATE TABLE IF NOT EXISTS users (
-  id         TEXT PRIMARY KEY,
-  name       TEXT NOT NULL UNIQUE,
-  created_at TEXT NOT NULL
+  id            TEXT PRIMARY KEY,
+  email         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  password_hash TEXT NOT NULL,
+  role          TEXT NOT NULL CHECK (role IN ('attendee', 'organizer', 'staff')),
+  created_at    TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS events (
@@ -35,7 +36,7 @@ CREATE TABLE IF NOT EXISTS bookings (
   reference     TEXT NOT NULL UNIQUE,
   event_id      TEXT NOT NULL REFERENCES events (id),
   tier_id       TEXT NOT NULL REFERENCES ticket_tiers (id),
-  attendee_name TEXT NOT NULL CHECK (length(trim(attendee_name)) > 0),
+  user_id       TEXT NOT NULL CHECK (length(trim(user_id)) > 0),
   quantity      INTEGER NOT NULL CHECK (quantity >= 1),
   total_cents   INTEGER NOT NULL CHECK (total_cents >= 0),
   status        TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'cancelled', 'refunded', 'checked_in'))

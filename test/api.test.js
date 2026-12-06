@@ -7,11 +7,14 @@ import { createMemoryRepository } from '../src/repositories/memory.js';
 import { createMockPaymentGateway } from '../src/lib/mockPaymentGateway.js';
 import { createEventService } from '../src/services/eventService.js';
 import { createBookingService } from '../src/services/bookingService.js';
+import { createAuthService } from '../src/services/authService.js';
 
 // These tests start the REAL server on a free port and talk to it with fetch.
 
 let server;
 let base;
+let authService;
+const tokens = new Map(); // test user name -> token
 let charges; // how many times the pretend card company was asked to charge
 const quietLogger = { error() {} };
 
@@ -25,10 +28,12 @@ before(async () => {
       return realGateway.charge(input);
     },
   };
+  authService = createAuthService({ repos, tokenSecret: 'a-test-secret-1234567890' });
   const router = new Router();
   registerApiRoutes(router, {
     eventService: createEventService({ repos }),
     bookingService: createBookingService({ repos, gateway }),
+    authService,
   });
   server = createApp({ publicDir: '.', router, logger: quietLogger });
   await new Promise((resolve) => server.listen(0, resolve));
@@ -39,9 +44,20 @@ after(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
+// Test users sign up once, the first time a test uses their name.
+// Names that start with "organiser" are organizers; everyone else is an attendee.
+async function tokenFor(name) {
+  if (!tokens.has(name)) {
+    const role = name.startsWith('organiser') ? 'organizer' : 'attendee';
+    const result = await authService.signup({ email: `${name}@test.example`, password: 'password123', role });
+    tokens.set(name, { token: result.token, id: result.user.id });
+  }
+  return tokens.get(name).token;
+}
+
 async function call(method, path, { user, body, raw } = {}) {
   const headers = {};
-  if (user) headers['x-user-id'] = user;
+  if (user) headers.Authorization = `Bearer ${await tokenFor(user)}`;
   let payload;
   if (raw !== undefined) {
     payload = raw;
@@ -98,7 +114,7 @@ test('the whole story: create, tier, publish, search, book, pay', async () => {
   const created = await call('POST', '/api/events', { user: 'organiser-1', body: eventBody({ title: 'Story Night' }) });
   assert.equal(created.status, 201);
   assert.equal(created.body.status, 'draft');
-  assert.equal(created.body.organizerId, 'organiser-1');
+  assert.equal(created.body.organizerId, tokens.get('organiser-1').id);
 
   const tier = await call('POST', `/api/events/${created.body.id}/tiers`, {
     user: 'organiser-1', body: { name: 'General', priceCents: 500_000, capacity: 3 },
@@ -135,32 +151,32 @@ test('every error has the standard shape', async () => {
   assert.equal(typeof res.body.error.message, 'string');
 });
 
-test('who is asking: no x-user-id header is FORBIDDEN (403)', async () => {
+test('who is asking: no token is UNAUTHENTICATED (401)', async () => {
   const res = await call('POST', '/api/events', { body: eventBody() });
-  assert.equal(res.status, 403);
-  assert.equal(res.body.error.code, 'FORBIDDEN');
+  assert.equal(res.status, 401);
+  assert.equal(res.body.error.code, 'UNAUTHENTICATED');
 });
 
-test('the organizer comes from the header, never from the body', async () => {
+test('the organizer comes from the token, never from the body', async () => {
   const res = await call('POST', '/api/events', {
     user: 'organiser-1', body: eventBody({ organizerId: 'someone-else' }),
   });
   assert.equal(res.status, 201);
-  assert.equal(res.body.organizerId, 'organiser-1');
+  assert.equal(res.body.organizerId, tokens.get('organiser-1').id);
 });
 
 test('create event: missing title, bad date and broken JSON are 400', async () => {
-  const noTitle = await call('POST', '/api/events', { user: 'o', body: eventBody({ title: undefined }) });
+  const noTitle = await call('POST', '/api/events', { user: 'organiser-1', body: eventBody({ title: undefined }) });
   assert.equal(noTitle.status, 400);
   assert.equal(noTitle.body.error.code, 'VALIDATION');
-  const badDate = await call('POST', '/api/events', { user: 'o', body: eventBody({ startsAt: 'not a date' }) });
+  const badDate = await call('POST', '/api/events', { user: 'organiser-1', body: eventBody({ startsAt: 'not a date' }) });
   assert.equal(badDate.status, 400);
-  const numberTitle = await call('POST', '/api/events', { user: 'o', body: eventBody({ title: 42 }) });
+  const numberTitle = await call('POST', '/api/events', { user: 'organiser-1', body: eventBody({ title: 42 }) });
   assert.equal(numberTitle.status, 400);
-  const broken = await call('POST', '/api/events', { user: 'o', raw: '{broken' });
+  const broken = await call('POST', '/api/events', { user: 'organiser-1', raw: '{broken' });
   assert.equal(broken.status, 400);
   assert.equal(broken.body.error.code, 'INVALID_JSON');
-  const noBody = await call('POST', '/api/events', { user: 'o' });
+  const noBody = await call('POST', '/api/events', { user: 'organiser-1' });
   assert.equal(noBody.status, 400);
   assert.equal(noBody.body.error.code, 'VALIDATION');
 });
@@ -168,29 +184,29 @@ test('create event: missing title, bad date and broken JSON are 400', async () =
 test('add tier: decimal price, bad capacity, unknown event and repeated name', async () => {
   const event = await makeEvent();
   const path = `/api/events/${event.id}/tiers`;
-  const decimal = await call('POST', path, { user: 'o', body: { name: 'VIP', priceCents: 125.5, capacity: 5 } });
+  const decimal = await call('POST', path, { user: 'organiser-1', body: { name: 'VIP', priceCents: 125.5, capacity: 5 } });
   assert.equal(decimal.status, 400);
   assert.equal(decimal.body.error.code, 'VALIDATION');
-  const zero = await call('POST', path, { user: 'o', body: { name: 'VIP', priceCents: 100, capacity: 0 } });
+  const zero = await call('POST', path, { user: 'organiser-1', body: { name: 'VIP', priceCents: 100, capacity: 0 } });
   assert.equal(zero.status, 400);
-  const unknown = await call('POST', '/api/events/nope/tiers', { user: 'o', body: { name: 'VIP', priceCents: 100, capacity: 5 } });
+  const unknown = await call('POST', '/api/events/nope/tiers', { user: 'organiser-1', body: { name: 'VIP', priceCents: 100, capacity: 5 } });
   assert.equal(unknown.status, 404);
   assert.equal(unknown.body.error.code, 'NOT_FOUND');
   await makeTier(event.id, { name: 'Regular' });
-  const repeat = await call('POST', path, { user: 'o', body: { name: 'regular', priceCents: 100, capacity: 5 } });
+  const repeat = await call('POST', path, { user: 'organiser-1', body: { name: 'regular', priceCents: 100, capacity: 5 } });
   assert.equal(repeat.status, 409);
   assert.equal(repeat.body.error.code, 'CONFLICT');
 });
 
 test('publish: no tiers, unknown event and already published', async () => {
   const empty = await makeEvent();
-  const noTiers = await call('POST', `/api/events/${empty.id}/publish`, { user: 'o' });
+  const noTiers = await call('POST', `/api/events/${empty.id}/publish`, { user: 'organiser-1' });
   assert.equal(noTiers.status, 409);
   assert.equal(noTiers.body.error.code, 'INVALID_STATE');
-  const unknown = await call('POST', '/api/events/nope/publish', { user: 'o' });
+  const unknown = await call('POST', '/api/events/nope/publish', { user: 'organiser-1' });
   assert.equal(unknown.status, 404);
   const { event } = await makeLiveEvent();
-  const again = await call('POST', `/api/events/${event.id}/publish`, { user: 'o' });
+  const again = await call('POST', `/api/events/${event.id}/publish`, { user: 'organiser-1' });
   assert.equal(again.status, 409);
   assert.equal(again.body.error.code, 'INVALID_STATE');
 });
@@ -284,15 +300,15 @@ test('pay: a declined booking is still pending, so it can be cancelled', async (
   assert.equal(cancelled.body.status, 'cancelled');
 });
 
-test('pay: only the person who booked can pay (someone else gets NOT_FOUND)', async () => {
+test('pay: only the person who booked can pay (someone else gets FORBIDDEN)', async () => {
   const { event, tier } = await makeLiveEvent();
   const booking = (await book('ada', event.id, tier.id, 1)).body;
   const path = `/api/bookings/${booking.reference}/pay`;
   const bayo = await call('POST', path, { user: 'bayo' });
-  assert.equal(bayo.status, 404);
-  assert.equal(bayo.body.error.code, 'NOT_FOUND');
+  assert.equal(bayo.status, 403);
+  assert.equal(bayo.body.error.code, 'FORBIDDEN');
   const noUser = await call('POST', path);
-  assert.equal(noUser.status, 403);
+  assert.equal(noUser.status, 401);
   const ada = await call('POST', path, { user: 'ada' });
   assert.equal(ada.status, 200);
 });
@@ -369,6 +385,6 @@ test('cancel: someone else cannot cancel your booking', async () => {
   const { event, tier } = await makeLiveEvent();
   const booking = (await book('ada', event.id, tier.id, 1)).body;
   const res = await call('POST', `/api/bookings/${booking.reference}/cancel`, { user: 'bayo' });
-  assert.equal(res.status, 404);
+  assert.equal(res.status, 403);
   assert.equal(await seatsLeftFor(event.id), 2);
 });

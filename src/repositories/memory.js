@@ -6,6 +6,7 @@
 // already uses. The repository owns that store; the services never see it.
 
 import { DomainError } from '../domain/errors.js';
+import { newId } from '../domain/ids.js';
 import {
   createStore,
   createEvent,
@@ -17,14 +18,46 @@ import {
   findBookingByReference,
 } from '../domain/inventory.js';
 
+// The Build 1 domain core calls the owner "attendeeName". Outside the repository the
+// field is "userId", so this is the one place that translates between the two.
+function toBooking(booking) {
+  if (booking === null || booking === undefined) return booking;
+  const { attendeeName, ...rest } = booking;
+  return { ...rest, userId: attendeeName };
+}
+
 function copy(value) {
   return value === null || value === undefined ? value : structuredClone(value);
 }
 
 export function createMemoryRepository() {
   const store = createStore();
+  const usersById = new Map();
+  const userIdByEmail = new Map(); // lower-case email -> id
 
   return {
+    // Users (Build 7). The repository only saves; the rules live in authService.
+    async createUser({ email, passwordHash, role }) {
+      const key = email.toLowerCase();
+      if (userIdByEmail.has(key)) {
+        throw new DomainError('That email is already registered', 'EMAIL_TAKEN');
+      }
+      const user = { id: newId(), email, passwordHash, role };
+      usersById.set(user.id, user);
+      userIdByEmail.set(key, user.id);
+      return copy(user);
+    },
+
+    // Returns null when there is no such user.
+    async findUserByEmail(email) {
+      const id = userIdByEmail.get(String(email).toLowerCase());
+      return id === undefined ? null : copy(usersById.get(id));
+    },
+
+    async findUserById(id) {
+      return copy(usersById.get(id) ?? null);
+    },
+
     async createEvent(input) {
       return copy(createEvent(store, input));
     },
@@ -47,17 +80,26 @@ export function createMemoryRepository() {
     },
 
     async createBooking(input) {
-      return copy(bookTickets(store, input));
+      const { userId, ...rest } = input;
+      return toBooking(copy(bookTickets(store, { ...rest, attendeeName: userId })));
+    },
+
+    async findBookingsByUser(userId) {
+      return [...store.bookingsByReference.values()].filter((b) => b.attendeeName === userId).map((b) => toBooking(copy(b)));
+    },
+
+    async listEventsByOrganizer(organizerId) {
+      return [...store.events.values()].filter((e) => e.organizerId === organizerId).map(copy);
     },
 
     // Returns null when there is no such booking.
     async findBooking(reference) {
-      return copy(findBookingByReference(store, reference));
+      return toBooking(copy(findBookingByReference(store, reference)));
     },
 
     // Cancels a pending booking and gives its seats back.
     async cancelBooking(reference) {
-      return copy(cancelBooking(store, reference));
+      return toBooking(copy(cancelBooking(store, reference)));
     },
 
     // Only saves the new status. Whether the move is allowed is decided in the service.
@@ -67,7 +109,7 @@ export function createMemoryRepository() {
         throw new DomainError(`Booking not found: ${reference}`, 'NOT_FOUND');
       }
       booking.status = status;
-      return copy(booking);
+      return toBooking(copy(booking));
     },
   };
 }

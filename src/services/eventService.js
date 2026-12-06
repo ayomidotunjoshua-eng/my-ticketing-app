@@ -51,7 +51,30 @@ function readSearch(query) {
 }
 
 export function createEventService({ repos }) {
+  // Missing event: NOT_FOUND. Someone else's event: FORBIDDEN.
+  async function requireOwnEvent(userId, eventId) {
+    const event = await repos.findEvent(eventId);
+    if (event === null) throw new DomainError(`Event not found: ${eventId}`, 'NOT_FOUND');
+    if (event.organizerId !== userId) {
+      throw new DomainError('This event belongs to another organizer', 'FORBIDDEN');
+    }
+    return event;
+  }
+
   return {
+    // One event. A draft is visible only to the organizer who owns it.
+    async getEvent(userId, eventId) {
+      const event = await repos.findEvent(eventId);
+      if (event === null || (event.status !== 'published' && event.organizerId !== userId)) {
+        throw new DomainError(`Event not found: ${eventId}`, 'NOT_FOUND');
+      }
+      return describeEvent(event);
+    },
+
+    async listMine(userId) {
+      return (await repos.listEventsByOrganizer(userId)).map(describeEvent);
+    },
+
     async createEvent(userId, body) {
       const { title, city, venue, startsAt } = asRecord(body);
       // The organizer is whoever is asking, never what the body says.
@@ -59,13 +82,15 @@ export function createEventService({ repos }) {
       return describeEvent(event);
     },
 
-    async addTier(eventId, body) {
+    async addTier(userId, eventId, body) {
+      await requireOwnEvent(userId, eventId);
       const { name, priceCents, capacity } = asRecord(body);
       const tier = await repos.addTier(eventId, { name, priceCents, capacity });
       return describeTier(tier);
     },
 
-    async publishEvent(eventId) {
+    async publishEvent(userId, eventId) {
+      await requireOwnEvent(userId, eventId);
       return describeEvent(await repos.publishEvent(eventId));
     },
 

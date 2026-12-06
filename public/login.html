@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log in · Event Ticketing</title>
+  <link rel="stylesheet" href="/css/styles.css">
+  <style>.show-password { flex-basis: 100%; font-weight: 400; font-size: 0.9rem; }</style>
+</head>
+<body>
+  <header><a href="/" class="brand">Event Ticketing</a></header>
+  <main>
+    <p><a href="/">← Back to events</a></p>
+    <h1>Log in or sign up</h1>
+    <p id="status" role="status"></p>
+
+    <section id="already" hidden>
+      <p id="already-text"></p>
+      <button id="logout" type="button">Log out</button>
+    </section>
+
+    <div id="forms">
+      <h2>Log in</h2>
+      <form id="login-form">
+        <div class="field">
+          <label for="login-email">Email</label>
+          <input id="login-email" name="email" type="email" autocomplete="email" required>
+        </div>
+        <div class="field">
+          <label for="login-password">Password</label>
+          <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button type="submit">Log in</button>
+        <label class="show-password"><input type="checkbox" data-target="login-password"> Show password</label>
+      </form>
+
+      <h2>Create an account</h2>
+      <form id="signup-form">
+        <div class="field">
+          <label for="signup-email">Email</label>
+          <input id="signup-email" name="email" type="email" autocomplete="email" required>
+        </div>
+        <div class="field">
+          <label for="signup-password">Password (at least 8 characters)</label>
+          <input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="8" required>
+        </div>
+        <div class="field">
+          <label for="signup-role">I am a</label>
+          <select id="signup-role" name="role">
+            <option value="attendee">Attendee (I want to buy tickets)</option>
+            <option value="organizer">Organizer (I run events)</option>
+            <option value="staff">Staff (I check people in)</option>
+          </select>
+        </div>
+        <button type="submit">Sign up</button>
+        <label class="show-password"><input type="checkbox" data-target="signup-password"> Show password</label>
+      </form>
+    </div>
+  </main>
+  <script type="module" src="/js/pages/login.js"></script>
+</body>
+</html>
