@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Check-in · Event Ticketing</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header><a href="/" class="brand">Event Ticketing</a></header>
+  <main>
+    <h1>Check people in</h1>
+    <p id="status" role="status"></p>
+
+    <form id="checkin-form">
+      <div class="field">
+        <label for="code">Ticket code</label>
+        <input id="code" name="code" required autocomplete="off" placeholder="Paste the code shown on the attendee's phone">
+      </div>
+      <div class="field">
+        <label for="eventId">Event id (optional, rejects a code for a different event)</label>
+        <input id="eventId" name="eventId" autocomplete="off">
+      </div>
+      <button type="submit">Check in</button>
+    </form>
+
+    <ul id="log" class="cards"></ul>
+  </main>
+  <script type="module" src="/js/nav.js"></script>
+  <script type="module" src="/js/pages/checkin.js"></script>
+</body>
+</html>

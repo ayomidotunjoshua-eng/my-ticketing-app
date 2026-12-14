@@ -20,6 +20,9 @@ const STATUS_BY_CODE = {
   UNAUTHENTICATED: 401,
   INVALID_CREDENTIALS: 401,
   EMAIL_TAKEN: 409,
+  INVALID_TICKET: 400,
+  DUPLICATE_SCAN: 409,
+  RATE_LIMITED: 429,
 };
 
 const MIME_TYPES = {
@@ -124,6 +127,7 @@ export function createApp({ publicDir, router = new Router(), logger = console }
         headers: req.headers,
         query: Object.fromEntries(url.searchParams),
         body,
+        ip: req.socket.remoteAddress,
       });
       return sendJson(res, result.status ?? 200, result.body);
     }

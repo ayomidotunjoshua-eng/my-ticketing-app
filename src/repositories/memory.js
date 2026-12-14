@@ -97,6 +97,18 @@ export function createMemoryRepository() {
       return toBooking(copy(findBookingByReference(store, reference)));
     },
 
+    // Tries to check a booking in. Node runs one request at a time with no pause inside
+    // this function, so two "simultaneous" calls still run one after the other here;
+    // only the first one sees status === 'paid' and wins.
+    async checkIn(reference, now = new Date().toISOString()) {
+      const booking = store.bookingsByReference.get(reference);
+      if (booking === undefined) return { changed: false, booking: null };
+      if (booking.status !== 'paid') return { changed: false, booking: toBooking(copy(booking)) };
+      booking.status = 'checked_in';
+      booking.checkedInAt = now;
+      return { changed: true, booking: toBooking(copy(booking)) };
+    },
+
     // Cancels a pending booking and gives its seats back.
     async cancelBooking(reference) {
       return toBooking(copy(cancelBooking(store, reference)));

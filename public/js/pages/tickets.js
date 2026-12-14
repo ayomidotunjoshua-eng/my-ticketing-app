@@ -1,6 +1,6 @@
 // My tickets: only the bookings of the logged-in user (the server filters them).
 import { el, formatPrice, formatDate } from '../ui.js';
-import { listMyBookings, getEvent, cancelBooking } from '../api.js';
+import { listMyBookings, getEvent, cancelBooking, getTicketCode } from '../api.js';
 import { session } from '../session.js';
 
 const status = document.querySelector('#status');
@@ -49,6 +49,24 @@ function bookingCard(booking, events) {
     el('p', { text: `Reference code: ${booking.reference}` }),
     el('p', { text: `Status: ${STATUS_TEXT[booking.status] ?? booking.status}` }),
   );
+  if (booking.status === 'paid') {
+    // The code is fetched only when asked for, and shown as text to copy (no QR image yet).
+    const show = el('button', { type: 'button', text: 'Show my ticket code' });
+    const codeBox = el('p', { text: '' });
+    show.addEventListener('click', async () => {
+      show.disabled = true;
+      try {
+        codeBox.textContent = `Ticket code (show this to staff at the door): ${await getTicketCode(booking.reference)}`;
+      } catch (error) {
+        if (error.code === 'UNAUTHENTICATED') return goToLogin();
+        codeBox.textContent = error.message;
+        codeBox.className = 'error';
+        show.disabled = false;
+      }
+      return undefined;
+    });
+    parts.push(show, codeBox);
+  }
   if (booking.status === 'pending') {
     const cancel = el('button', { type: 'button', text: 'Cancel this booking' });
     cancel.addEventListener('click', async () => {

@@ -85,3 +85,11 @@
   - Old tests used the x-user-id header and expected 404 for someone else's booking. I updated them to use tokens and FORBIDDEN.
   - The AI assumed a logged-out visitor pressing Book was already sent to the login page. In the browser it only showed "Login required". It was fixed in api.js.
   - Signup lets anyone pick the organizer or staff role. This is what the course prompt asks for, but a real product would not allow it.
+
+
+## Build 9: QR Check-In, CI and Security
+
+* **What I asked:** Asked for help implementing Build 9 on branch `build-9`—signed ticket codes, staff check-in (rejecting forged and duplicate scans), security headers, rate limiting, CI workflow, and security notes, then reviewed and tested the changes against the codebase.
+* **What came back:** Initial Build 9 setup files (`build9-start.zip`) followed by check-in service/routes/UI/tests, repository/server/config updates, and `.env.example` (`build9-checkin.zip`), with all 159 tests passing via `node --test`.
+* **What was wrong (or "nothing"):** Used a copyable/pasteable signed ticket code check-in flow (`build9-checkin.zip`) rather than an unverified external QR image library, and ran tests with `node --test` in PowerShell.
+* **What I changed:** Applied `build9-start.zip` and `build9-checkin.zip` on `build-9`, verified all 159 tests pass with `node --test`, checked `git status --short` to ensure `.env` and secrets are excluded, and recorded this Build 9 log entry.
