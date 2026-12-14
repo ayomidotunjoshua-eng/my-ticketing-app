@@ -80,6 +80,7 @@ export const getEvent = (eventId) => request('GET', `/api/events/${encodeURIComp
 export const createBooking = ({ eventId, tierId, quantity }) => request('POST', '/api/bookings', { body: { eventId, tierId, quantity } });
 export const pay = (reference, { decline = false } = {}) => request('POST', `/api/bookings/${encodeURIComponent(reference)}/pay`, { body: { decline } });
 export const cancelBooking = (reference) => request('POST', `/api/bookings/${encodeURIComponent(reference)}/cancel`);
+export const getTicketCode = async (reference) => (await request('GET', `/api/bookings/${encodeURIComponent(reference)}/ticket-code`)).code;
 export const listMyBookings = async () => (await request('GET', '/api/bookings')).bookings;
 
 // ---- events (organizer)

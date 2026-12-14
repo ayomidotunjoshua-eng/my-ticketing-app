@@ -3,7 +3,7 @@
 
 import { createGuards } from './guards.js';
 
-export function registerApiRoutes(router, { eventService, bookingService, authService }) {
+export function registerApiRoutes(router, { eventService, bookingService, authService, checkinService, rateLimiter, ticketCodeService }) {
   const { requireUser, requireRole } = createGuards({ authService });
 
   // ---- accounts
@@ -59,6 +59,15 @@ export function registerApiRoutes(router, { eventService, bookingService, authSe
     return { status: 201, body: await bookingService.book(user.id, body) };
   });
 
+  // Only the owner of a PAID booking can get its ticket code (S14/S15, Build 9).
+  if (ticketCodeService) {
+    router.get('/api/bookings/:reference/ticket-code', async ({ headers, params }) => {
+      const user = await requireUser(headers);
+      const booking = await bookingService.getMine(user.id, params.reference);
+      return { status: 200, body: { code: ticketCodeService.issue(booking) } };
+    });
+  }
+
   router.post('/api/bookings/:reference/pay', async ({ headers, params, body }) => {
     const user = await requireUser(headers);
     return { status: 200, body: await bookingService.pay(user.id, params.reference, body) };
@@ -68,4 +77,13 @@ export function registerApiRoutes(router, { eventService, bookingService, authSe
     const user = await requireUser(headers);
     return { status: 200, body: await bookingService.cancel(user.id, params.reference) };
   });
+
+  // ---- staff check-in (Build 9)
+  if (checkinService) {
+    router.post('/api/checkin', async ({ headers, body, ip }) => {
+      const user = requireRole(await requireUser(headers), 'staff');
+      rateLimiter?.assertAllowed(`checkin:${ip ?? 'unknown'}`);
+      return { status: 200, body: { ...(await checkinService.checkIn(body ?? {})), by: user.email } };
+    });
+  }
 }

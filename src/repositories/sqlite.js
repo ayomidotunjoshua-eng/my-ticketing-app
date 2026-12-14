@@ -39,6 +39,7 @@ function bookingFromRow(row) {
     quantity: row.quantity,
     totalCents: row.total_cents,
     status: row.status,
+    checkedInAt: row.checked_in_at ?? null,
   };
 }
 
@@ -89,6 +90,11 @@ export function createSqliteRepository(db) {
     bookingsOfUser: db.prepare('SELECT * FROM bookings WHERE user_id = ? ORDER BY rowid'),
     eventsOfOrganizer: db.prepare('SELECT * FROM events WHERE organizer_id = ? ORDER BY rowid'),
     setBookingStatus: db.prepare('UPDATE bookings SET status = ? WHERE reference = ?'),
+    // One atomic statement: it only takes effect if the booking is still 'paid'.
+    // The number of changed rows tells us whether THIS call won the check-in.
+    checkInBooking: db.prepare(
+      "UPDATE bookings SET status = 'checked_in', checked_in_at = ? WHERE reference = ? AND status = 'paid'",
+    ),
     insertUser: db.prepare(
       'INSERT INTO users (id, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)',
     ),
@@ -291,6 +297,14 @@ export function createSqliteRepository(db) {
 
     async listEventsByOrganizer(organizerId) {
       return q.eventsOfOrganizer.all(String(organizerId)).map(buildEvent);
+    },
+
+    // Tries to check a booking in. Returns the booking either way; `changed` says
+    // whether THIS call was the one that moved it to checked_in (see checkinService.js).
+    async checkIn(reference, now = new Date().toISOString()) {
+      const result = q.checkInBooking.run(now, reference);
+      const row = q.bookingByReference.get(reference);
+      return { changed: result.changes > 0, booking: row === undefined ? null : bookingFromRow(row) };
     },
 
     // Returns null when there is no such booking.

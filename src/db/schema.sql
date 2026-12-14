@@ -39,5 +39,6 @@ CREATE TABLE IF NOT EXISTS bookings (
   user_id       TEXT NOT NULL CHECK (length(trim(user_id)) > 0),
   quantity      INTEGER NOT NULL CHECK (quantity >= 1),
   total_cents   INTEGER NOT NULL CHECK (total_cents >= 0),
-  status        TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'cancelled', 'refunded', 'checked_in'))
+  status        TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'cancelled', 'refunded', 'checked_in')),
+  checked_in_at TEXT
 );

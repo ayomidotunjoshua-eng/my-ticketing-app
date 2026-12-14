@@ -18,6 +18,8 @@ export function loadConfig(env = process.env) {
     port: readPort(env.PORT),
     // No default on purpose: server.js refuses to start without it.
     tokenSecret: env.TOKEN_SECRET,
+    // No default either: a forged ticket code must never be acceptable by accident.
+    ticketSecret: env.TICKET_SECRET,
     publicDir: path.join(projectRoot, 'public'),
   };
 }
