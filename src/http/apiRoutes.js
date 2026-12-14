@@ -3,7 +3,7 @@
 
 import { createGuards } from './guards.js';
 
-export function registerApiRoutes(router, { eventService, bookingService, authService }) {
+export function registerApiRoutes(router, { eventService, bookingService, authService, waitlistService }) {
   const { requireUser, requireRole } = createGuards({ authService });
 
   // ---- accounts
@@ -68,4 +68,28 @@ export function registerApiRoutes(router, { eventService, bookingService, authSe
     const user = await requireUser(headers);
     return { status: 200, body: await bookingService.cancel(user.id, params.reference) };
   });
+
+  // Build 8: what would I get back if I cancelled now? (Shown before the attendee confirms.)
+  router.get('/api/bookings/:reference/refund-preview', async ({ headers, params }) => {
+    const user = await requireUser(headers);
+    return { status: 200, body: await bookingService.previewRefund(user.id, params.reference) };
+  });
+
+  // ---- waitlist (Build 8). These routes only exist when a waitlist service is given.
+  if (waitlistService) {
+    router.post('/api/waitlist', async ({ headers, body }) => {
+      const user = await requireUser(headers);
+      return { status: 201, body: await waitlistService.join(user.id, body) };
+    });
+
+    router.get('/api/waitlist/mine', async ({ headers }) => {
+      const user = await requireUser(headers);
+      return { status: 200, body: { entries: await waitlistService.mine(user.id) } };
+    });
+
+    router.post('/api/waitlist/:id/accept', async ({ headers, params }) => {
+      const user = await requireUser(headers);
+      return { status: 201, body: await waitlistService.accept(user.id, params.id) };
+    });
+  }
 }

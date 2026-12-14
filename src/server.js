@@ -8,6 +8,9 @@ import { createMockPaymentGateway } from './lib/mockPaymentGateway.js';
 import { createEventService } from './services/eventService.js';
 import { createBookingService } from './services/bookingService.js';
 import { createAuthService } from './services/authService.js';
+import { createWaitlistService } from './services/waitlistService.js';
+import { createSeatService } from './services/seatService.js';
+import { startMaintenance } from './jobs/maintenance.js';
 
 const config = loadConfig();
 if (typeof config.tokenSecret !== 'string' || config.tokenSecret.length < 16) {
@@ -18,11 +21,20 @@ if (typeof config.tokenSecret !== 'string' || config.tokenSecret.length < 16) {
 // Build the pieces and hand each one its tools. Services never import the repository.
 const repos = createSqliteRepository(openDatabase());
 const gateway = createMockPaymentGateway();
+const waitlistService = createWaitlistService({ repos });
+const seatService = createSeatService({ waitlistService });
+const bookingService = createBookingService({
+  repos,
+  gateway,
+  // Build 8: whenever seats come back (cancel, refund, expiry), offer them to the waitlist.
+  onSeatsFreed: (tierId) => seatService.seatsFreed(tierId),
+});
 const router = new Router();
 registerApiRoutes(router, {
   eventService: createEventService({ repos }),
-  bookingService: createBookingService({ repos, gateway }),
+  bookingService,
   authService: createAuthService({ repos, tokenSecret: config.tokenSecret }),
+  waitlistService,
 });
 
 const server = createApp({ publicDir: config.publicDir, router });
@@ -30,4 +42,7 @@ const server = createApp({ publicDir: config.publicDir, router });
 server.listen(config.port, () => {
   console.log(`Server running at http://localhost:${server.address().port}`);
   console.log('Try /health, then press Ctrl+C to stop.');
+  // Build 8: every 30 seconds, expire unpaid bookings and old waitlist offers.
+  const stopMaintenance = startMaintenance({ bookingService, waitlistService });
+  server.on('close', stopMaintenance);
 });

@@ -52,3 +52,7 @@ export function parseStartsAt(startsAt) {
   }
   return date.toISOString();
 }
+
+// Build 8: how long things may wait.
+export const BOOKING_HOLD_MS = 15 * 60 * 1000; // an unpaid booking holds its seats for 15 minutes
+export const OFFER_MS = 10 * 60 * 1000;        // a waitlist offer holds its seats for 10 minutes

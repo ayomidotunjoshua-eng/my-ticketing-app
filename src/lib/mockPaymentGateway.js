@@ -16,5 +16,13 @@ export function createMockPaymentGateway() {
       }
       return { success: true, chargeId: `mock_${newId()}` };
     },
+
+    // Build 8: pays money back. Nothing real moves.
+    async refund({ amountCents } = {}) {
+      if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
+        throw new DomainError('amountCents must be a positive whole number', 'VALIDATION');
+      }
+      return { success: true, refundId: `mock_refund_${newId()}` };
+    },
   };
 }
