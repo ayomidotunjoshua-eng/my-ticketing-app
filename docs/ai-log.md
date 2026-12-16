@@ -87,6 +87,20 @@
   - Signup lets anyone pick the organizer or staff role. This is what the course prompt asks for, but a real product would not allow it.
 
 
+ ## Build 8
+ ### Prompt 1:: Build 8 prompt (docs/build-8.md)
+- **What I asked:**: I asked AI to help me build refunds, unpaid bookings that expire, the waitlist with timed offers, and the tests.
+- **What came back:** clock.js, refundPolicy.js, changes to the database tables, sqlite.js, memory.js and bookingService.js, new waitlistService.js, seatService.js and src/jobs/maintenance.js, the refund-preview route and 3 waitlist routes, and changes to the tickets and event pages. 45 new tests (176 pass, 131 before) also started the real server and clicked through the pages in a headless browser: the refund preview at 100%, 50% and 0%, joining the waitlist, an offer with a countdown, accepting it, and paying.
+- **What was wrong (or "nothing"):**
+  - The Build 8 propmt names src/services/seatService.js, but the stories do not need it. AI added a small one that hands freed seats to the waitlist, so the file from the prompt exists.
+  - The AI made choices the prompt does not state: an unpaid booking holds its seats for 15 minutes, a waitlist offer for 10 minutes, the line is strictly in order, a held seat counts as sold, a paid booking cancelled with a 0% refund ends as "cancelled" (not "refunded"), and an expired booking is "cancelled" with cancel_reason "expired" because the state machine has no sixth state.
+  - The in-memory repository (used by api.test.js) needed the new cancelPaidBooking method too. The waitlist exists only in the SQLite repository, so the waitlist routes are only registered when a waitlist service is given.
+  - The old test "a paid booking cannot be cancelled yet (INVALID_STATE)" had to be replaced, because that rule no longer exists. The dates in the old tests are already in the past, so the new refund tests create events in the future
+  - After accepting an offer, a person has an unpaid booking, but the old My tickets page had no way to pay. It  added a pay form there.
+  - One of AI own tests failed at first: the same user was on two waitlists, so "my waitlist" had two entries. It now picks the entry by tier.
+  - AI tested the tests: removing the "AND status = 'paid'" check made the two-cancels-at-once test fail, offering to the last person instead of the first failed 6 tests, and changing >= to > at exactly 7 days failed the boundary test. Each change was put back afterwards.
+
+
 ## Build 9: QR Check-In, CI and Security
 
 * **What I asked:** Asked for help implementing Build 9 on branch `build-9`—signed ticket codes, staff check-in (rejecting forged and duplicate scans), security headers, rate limiting, CI workflow, and security notes, then reviewed and tested the changes against the codebase.

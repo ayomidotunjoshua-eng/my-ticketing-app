@@ -80,8 +80,13 @@ export function createMemoryRepository() {
     },
 
     async createBooking(input) {
-      const { userId, ...rest } = input;
-      return toBooking(copy(bookTickets(store, { ...rest, attendeeName: userId })));
+      const { userId, createdAt, ...rest } = input;
+      const booking = bookTickets(store, { ...rest, attendeeName: userId });
+      // Build 8: the Build 1 core does not know these fields, so the repository adds them.
+      booking.createdAt = createdAt ?? new Date().toISOString();
+      booking.refundCents = 0;
+      booking.cancelReason = null;
+      return toBooking(copy(booking));
     },
 
     async findBookingsByUser(userId) {
@@ -110,8 +115,37 @@ export function createMemoryRepository() {
     },
 
     // Cancels a pending booking and gives its seats back.
-    async cancelBooking(reference) {
-      return toBooking(copy(cancelBooking(store, reference)));
+    async cancelBooking(reference, reason = 'user') {
+      const booking = cancelBooking(store, reference);
+      booking.cancelReason = reason;
+      return toBooking(copy(booking));
+    },
+
+    // Build 8: cancels a PAID booking. Nothing in here waits, so two cancels cannot mix.
+    async cancelPaidBooking(reference, { status, refundCents }) {
+      const booking = store.bookingsByReference.get(reference);
+      if (booking === undefined) {
+        throw new DomainError(`Booking not found: ${reference}`, 'NOT_FOUND');
+      }
+      if (booking.status !== 'paid') {
+        throw new DomainError('Booking has already been cancelled or refunded', 'INVALID_STATE');
+      }
+      const tier = store.events.get(booking.eventId)?.tiers.get(booking.tierId);
+      if (tier === undefined || tier.sold < booking.quantity) {
+        throw new DomainError('Booking inventory is inconsistent', 'INVALID_STATE');
+      }
+      tier.sold -= booking.quantity;
+      booking.status = status;
+      booking.refundCents = refundCents;
+      booking.cancelReason = 'user';
+      return toBooking(copy(booking));
+    },
+
+    // Build 8: pending bookings created BEFORE the cutoff (an ISO time).
+    async listStalePendingBookings(cutoffIso) {
+      return [...store.bookingsByReference.values()]
+        .filter((b) => b.status === 'pending' && b.createdAt !== undefined && b.createdAt < cutoffIso)
+        .map((b) => toBooking(copy(b)));
     },
 
     // Only saves the new status. Whether the move is allowed is decided in the service.

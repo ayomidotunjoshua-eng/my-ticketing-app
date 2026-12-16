@@ -40,5 +40,22 @@ CREATE TABLE IF NOT EXISTS bookings (
   quantity      INTEGER NOT NULL CHECK (quantity >= 1),
   total_cents   INTEGER NOT NULL CHECK (total_cents >= 0),
   status        TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'cancelled', 'refunded', 'checked_in')),
-  checked_in_at TEXT
+  checked_in_at TEXT,
+  -- Build 8: when it was made (for the hold time), what was paid back, and why it was cancelled.
+  created_at    TEXT NOT NULL,
+  refund_cents  INTEGER NOT NULL DEFAULT 0 CHECK (refund_cents >= 0),
+  cancel_reason TEXT
+);
+
+-- Build 8: the waitlist. One line for each tier, in the order of rowid.
+-- offered_until is set while a seat is held for the person.
+CREATE TABLE IF NOT EXISTS waitlist_entries (
+  id            TEXT PRIMARY KEY,
+  event_id      TEXT NOT NULL REFERENCES events (id),
+  tier_id       TEXT NOT NULL REFERENCES ticket_tiers (id),
+  user_id       TEXT NOT NULL CHECK (length(trim(user_id)) > 0),
+  quantity      INTEGER NOT NULL DEFAULT 1 CHECK (quantity >= 1),
+  status        TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'offered', 'accepted', 'expired')),
+  offered_until TEXT,
+  created_at    TEXT NOT NULL
 );

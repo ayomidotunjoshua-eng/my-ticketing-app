@@ -88,3 +88,11 @@ export const listMyEvents = async () => (await request('GET', '/api/my/events'))
 export const createEvent = ({ title, city, venue, startsAt }) => request('POST', '/api/events', { body: { title, city, venue, startsAt } });
 export const addTier = (eventId, { name, priceCents, capacity }) => request('POST', `/api/events/${encodeURIComponent(eventId)}/tiers`, { body: { name, priceCents, capacity } });
 export const publishEvent = (eventId) => request('POST', `/api/events/${encodeURIComponent(eventId)}/publish`);
+
+// ---- Build 8: refunds and the waitlist
+// What would I get back if I cancelled this booking now?  ->  { paid, percent, refundCents }
+export const previewRefund = (reference) => request('GET', `/api/bookings/${encodeURIComponent(reference)}/refund-preview`);
+export const joinWaitlist = ({ eventId, tierId, quantity = 1 }) => request('POST', '/api/waitlist', { body: { eventId, tierId, quantity } });
+export const listMyWaitlist = async () => (await request('GET', '/api/waitlist/mine')).entries;
+// Takes a waitlist offer. The answer is a new unpaid booking.
+export const acceptOffer = (entryId) => request('POST', `/api/waitlist/${encodeURIComponent(entryId)}/accept`);
