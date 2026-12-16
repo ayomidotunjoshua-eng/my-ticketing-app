@@ -86,7 +86,6 @@
   - The AI assumed a logged-out visitor pressing Book was already sent to the login page. In the browser it only showed "Login required". It was fixed in api.js.
   - Signup lets anyone pick the organizer or staff role. This is what the course prompt asks for, but a real product would not allow it.
 
-
  ## Build 8
  ### Prompt 1:: Build 8 prompt (docs/build-8.md)
 - **What I asked:**: I asked AI to help me build refunds, unpaid bookings that expire, the waitlist with timed offers, and the tests.
