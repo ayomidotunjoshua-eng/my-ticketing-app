@@ -99,6 +99,9 @@
   - One of AI own tests failed at first: the same user was on two waitlists, so "my waitlist" had two entries. It now picks the entry by tier.
   - AI tested the tests: removing the "AND status = 'paid'" check made the two-cancels-at-once test fail, offering to the last person instead of the first failed 6 tests, and changing >= to > at exactly 7 days failed the boundary test. Each change was put back afterwards.
 
+  Debugging exercise: not completed. docs/build-8.md says the instructor supplies this file;
+it was not provided to us before the submission deadline. Flagging as outstanding.
+
 
 ## Build 9: QR Check-In, CI and Security
 
