@@ -1,4 +1,4 @@
-# API examples (updated in Build 7)
+# API examples (updated in Build 8)
 
 Every call below is one line for `curl.exe` in Windows PowerShell. Start the server first with `npm.cmd start`, and keep it running in its own terminal. Run these in a second terminal.
 
@@ -130,7 +130,61 @@ Book again (call 6), then cancel it:
 curl.exe -i -X POST -H "Authorization: Bearer $attToken" http://localhost:3000/api/bookings/REFERENCE/cancel
 ```
 
-Answer: `200 OK`, with `"status":"cancelled"`, and the seats go back. Cancelling twice gives `409 INVALID_TRANSITION`. A paid booking cannot be cancelled yet and gives `409 INVALID_STATE`. Someone else's booking gives `403 FORBIDDEN`.
+Answer: `200 OK`, with `"status":"cancelled"`, and the seats go back. Cancelling twice gives `409 INVALID_TRANSITION`. Someone else's booking gives `403 FORBIDDEN`. A PAID booking can be cancelled too, with a refund: see call 11.
+
+## 11. Cancel a paid booking, and see the refund first (Build 8)
+
+The refund depends on how far away the event is: 7 days or more gives 100%, 2 days or more gives 50%, less than 2 days gives 0%. An exact boundary gets the better refund. The seats are always released, once. An event that has already started cannot be refunded (`409 EVENT_STARTED`).
+
+First pay for a booking (call 9). Then ask what you would get back. This changes nothing:
+
+```powershell
+curl.exe -i -H "Authorization: Bearer $attToken" http://localhost:3000/api/bookings/REFERENCE/refund-preview
+```
+
+Answer: `200 OK` with `{"paid":true,"percent":100,"refundCents":500000}`. For an unpaid booking you get `{"paid":false,"percent":0,"refundCents":0}`.
+
+Then cancel it:
+
+```powershell
+curl.exe -i -X POST -H "Authorization: Bearer $attToken" http://localhost:3000/api/bookings/REFERENCE/cancel
+```
+
+Answer: `200 OK`. The booking has `"status":"refunded"` and `refundCents` set. If the refund is 0% the status is `cancelled` and `refundCents` is 0. Cancelling again gives `409 INVALID_TRANSITION` and the seats are not released a second time. Someone else's booking gives `403 FORBIDDEN`.
+
+## 12. Unpaid bookings expire (Build 8)
+
+An unpaid (`pending`) booking holds its seats for 15 minutes. A new booking shows when its hold ends in `expiresAt`. A background job runs every 30 seconds: it cancels bookings that are older than the hold time (`"cancelReason":"expired"`) and releases their seats once. Paid bookings are never touched. Paying an expired booking gives `409 BOOKING_EXPIRED`:
+
+```powershell
+curl.exe -i -X POST -H "Authorization: Bearer $attToken" http://localhost:3000/api/bookings/REFERENCE/pay
+```
+
+## 13. Join the waitlist (Build 8)
+
+Only a sold-out tier has a waitlist. The line is kept for each tier, in the order people joined:
+
+```powershell
+'{"eventId":"EVENT_ID","tierId":"TIER_ID","quantity":1}' | curl.exe -i -X POST -H "Content-Type: application/json" -H "Authorization: Bearer $attToken" -d "@-" http://localhost:3000/api/waitlist
+```
+
+Answer: `201 Created` with an entry that has `"status":"waiting"`. A tier that still has seats gives `409 NOT_SOLD_OUT`. Joining twice gives `409 ALREADY_ON_WAITLIST`. No token gives `401 UNAUTHENTICATED`.
+
+## 14. See your waitlist and accept an offer (Build 8)
+
+When seats are freed (a cancel, a refund or an expired hold), the FIRST person in line is offered them and the seats are held for that person for 10 minutes. If the offer is not accepted in time, the seats pass to the next person.
+
+```powershell
+curl.exe -i -H "Authorization: Bearer $attToken" http://localhost:3000/api/waitlist/mine
+```
+
+Answer: `200 OK` with `{"entries":[...]}`. An entry with `"status":"offered"` has `offeredUntil`, the time the offer ends (the page shows a countdown). Accept it:
+
+```powershell
+curl.exe -i -X POST -H "Authorization: Bearer $attToken" http://localhost:3000/api/waitlist/ENTRY_ID/accept
+```
+
+Answer: `201 Created` with a new unpaid booking. Pay it within 15 minutes (call 9). An offer that ran out of time gives `409 OFFER_EXPIRED`. Someone else's entry gives `403 FORBIDDEN`.
 
 ## Errors always look the same
 
@@ -147,3 +201,4 @@ Answer: `200 OK`, with `"status":"cancelled"`, and the seats go back. Cancelling
 | 403 | FORBIDDEN | Logged in, but not allowed: the wrong role, or not your event or booking |
 | 404 | NOT_FOUND | No such thing |
 | 409 | EMAIL_TAKEN, CONFLICT, SOLD_OUT, INVALID_STATE, INVALID_TRANSITION | The request clashes with the current state |
+| 409 | EVENT_STARTED, BOOKING_EXPIRED, NOT_SOLD_OUT, ALREADY_ON_WAITLIST, OFFER_EXPIRED | Build 8 rules: too late for a refund, the hold ran out, the waitlist rules |

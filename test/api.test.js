@@ -16,16 +16,22 @@ let base;
 let authService;
 const tokens = new Map(); // test user name -> token
 let charges; // how many times the pretend card company was asked to charge
+let refunds; // the amounts (in cents) the pretend card company was asked to pay back
 const quietLogger = { error() {} };
 
 before(async () => {
   const repos = createMemoryRepository();
   const realGateway = createMockPaymentGateway();
   charges = 0;
+  refunds = [];
   const gateway = {
     async charge(input) {
       charges += 1;
       return realGateway.charge(input);
+    },
+    async refund(input) {
+      refunds.push(input.amountCents);
+      return realGateway.refund(input);
     },
   };
   authService = createAuthService({ repos, tokenSecret: 'a-test-secret-1234567890' });
@@ -371,14 +377,60 @@ test('cancel: twice is rejected and seats are not given back twice', async () =>
   assert.equal(await seatsLeftFor(event.id), 3);
 });
 
-test('cancel: a paid booking cannot be cancelled yet (INVALID_STATE)', async () => {
-  const { event, tier } = await makeLiveEvent({ capacity: 3 });
+// Build 8: a paid booking CAN be cancelled now, and the refund depends on how far away the event is.
+const DAY = 24 * 60 * 60 * 1000;
+const inDays = (days) => new Date(Date.now() + days * DAY).toISOString();
+
+test('cancel: a paid booking 10 days before the event is refunded in full and the seats come back', async () => {
+  const { event, tier } = await makeLiveEvent({ capacity: 3, startsAt: inDays(10) });
+  const booking = (await book('ada', event.id, tier.id, 2)).body;
+  await call('POST', `/api/bookings/${booking.reference}/pay`, { user: 'ada' });
+  assert.equal(await seatsLeftFor(event.id), 1);
+  const sentBefore = refunds.length;
+  const res = await call('POST', `/api/bookings/${booking.reference}/cancel`, { user: 'ada' });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.status, 'refunded');
+  assert.equal(res.body.refundCents, 1_000_000);
+  assert.equal(refunds.length - sentBefore, 1);
+  assert.equal(await seatsLeftFor(event.id), 3);
+  // cancelling again is rejected and releases nothing more
+  const again = await call('POST', `/api/bookings/${booking.reference}/cancel`, { user: 'ada' });
+  assert.equal(again.status, 409);
+  assert.equal(again.body.error.code, 'INVALID_TRANSITION');
+  assert.equal(await seatsLeftFor(event.id), 3);
+});
+
+test('cancel: 3 days before the event the refund is 50%, and the page can preview it first', async () => {
+  const { event, tier } = await makeLiveEvent({ capacity: 3, startsAt: inDays(3) });
+  const booking = (await book('ada', event.id, tier.id, 1)).body;
+  await call('POST', `/api/bookings/${booking.reference}/pay`, { user: 'ada' });
+  const preview = await call('GET', `/api/bookings/${booking.reference}/refund-preview`, { user: 'ada' });
+  assert.equal(preview.status, 200);
+  assert.deepEqual(preview.body, { paid: true, percent: 50, refundCents: 250_000 });
+  const res = await call('POST', `/api/bookings/${booking.reference}/cancel`, { user: 'ada' });
+  assert.equal(res.body.refundCents, 250_000);
+});
+
+test('cancel: 1 day before the event nothing is refunded, but the seats are still released', async () => {
+  const { event, tier } = await makeLiveEvent({ capacity: 3, startsAt: inDays(1) });
+  const booking = (await book('ada', event.id, tier.id, 1)).body;
+  await call('POST', `/api/bookings/${booking.reference}/pay`, { user: 'ada' });
+  const sentBefore = refunds.length;
+  const res = await call('POST', `/api/bookings/${booking.reference}/cancel`, { user: 'ada' });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.status, 'cancelled');
+  assert.equal(res.body.refundCents, 0);
+  assert.equal(refunds.length, sentBefore);
+  assert.equal(await seatsLeftFor(event.id), 3);
+});
+
+test('cancel: an event that has already started cannot be refunded (EVENT_STARTED)', async () => {
+  const { event, tier } = await makeLiveEvent({ capacity: 3, startsAt: inDays(-1) });
   const booking = (await book('ada', event.id, tier.id, 1)).body;
   await call('POST', `/api/bookings/${booking.reference}/pay`, { user: 'ada' });
   const res = await call('POST', `/api/bookings/${booking.reference}/cancel`, { user: 'ada' });
   assert.equal(res.status, 409);
-  assert.equal(res.body.error.code, 'INVALID_STATE');
-  assert.equal(await seatsLeftFor(event.id), 2);
+  assert.equal(res.body.error.code, 'EVENT_STARTED');
 });
 
 test('cancel: someone else cannot cancel your booking', async () => {
